@@ -1,144 +1,151 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-  <meta charset="UTF-8">
-  <title>Client - TinyRoom Reconnection Example</title>
-  <style>
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      max-width: 800px;
-      margin: 0 auto;
-      padding: 20px;
-    }
-    .container {
-      margin-bottom: 20px;
-    }
-    .status {
-      padding: 10px;
-      border-radius: 4px;
-      margin-bottom: 10px;
-      font-weight: bold;
-    }
-    .status.connected {
-      background-color: #d4edda;
-      color: #155724;
-    }
-    .status.disconnected {
-      background-color: #f8d7da;
-      color: #721c24;
-    }
-    .status.reconnecting {
-      background-color: #fff3cd;
-      color: #856404;
-    }
-    button {
-      padding: 8px 12px;
-      margin-right: 5px;
-      cursor: pointer;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      background-color: white;
-    }
-    button:hover {
-      background-color: #f0f0f0;
-    }
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    button.danger {
-      background-color: #dc3545;
-      color: white;
-      border-color: #dc3545;
-    }
-    button.danger:hover {
-      background-color: #c82333;
-    }
-    .messages {
-      max-height: 300px;
-      overflow-y: auto;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      padding: 10px;
-    }
-    .message {
-      margin-bottom: 5px;
-      padding: 5px;
-      border-radius: 3px;
-    }
-    .message.sent {
-      background-color: #e7f3ff;
-    }
-    .message.received {
-      background-color: #f0f0f0;
-    }
-    .message.system {
-      background-color: #fff3cd;
-      font-style: italic;
-    }
-    input[type="text"] {
-      padding: 8px;
-      width: 300px;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-    }
-    #room-id-input {
-      width: 200px;
-    }
-    .form-group {
-      margin-bottom: 15px;
-    }
-    label {
-      display: inline-block;
-      width: 100px;
-      font-weight: bold;
-    }
-  </style>
-</head>
-<body>
-  <h1>Client - TinyRoom Reconnection</h1>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Client - TinyRoom Reconnection Example</title>
+    <style>
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .container {
+        margin-bottom: 20px;
+      }
+      .status {
+        padding: 10px;
+        border-radius: 4px;
+        margin-bottom: 10px;
+        font-weight: bold;
+      }
+      .status.connected {
+        background-color: #d4edda;
+        color: #155724;
+      }
+      .status.disconnected {
+        background-color: #f8d7da;
+        color: #721c24;
+      }
+      .status.reconnecting {
+        background-color: #fff3cd;
+        color: #856404;
+      }
+      button {
+        padding: 8px 12px;
+        margin-right: 5px;
+        cursor: pointer;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        background-color: white;
+      }
+      button:hover {
+        background-color: #f0f0f0;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      button.danger {
+        background-color: #dc3545;
+        color: white;
+        border-color: #dc3545;
+      }
+      button.danger:hover {
+        background-color: #c82333;
+      }
+      .messages {
+        max-height: 300px;
+        overflow-y: auto;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        padding: 10px;
+      }
+      .message {
+        margin-bottom: 5px;
+        padding: 5px;
+        border-radius: 3px;
+      }
+      .message.sent {
+        background-color: #e7f3ff;
+      }
+      .message.received {
+        background-color: #f0f0f0;
+      }
+      .message.system {
+        background-color: #fff3cd;
+        font-style: italic;
+      }
+      input[type='text'] {
+        padding: 8px;
+        width: 300px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+      }
+      #room-id-input {
+        width: 200px;
+      }
+      .form-group {
+        margin-bottom: 15px;
+      }
+      label {
+        display: inline-block;
+        width: 100px;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Client - TinyRoom Reconnection</h1>
 
-  <div id="join-form" class="container">
-    <h2>Join Room</h2>
-    <div class="form-group">
-      <label for="room-id-input">Room ID:</label>
-      <input type="text" id="room-id-input" placeholder="Enter room ID from host">
+    <div id="join-form" class="container">
+      <h2>Join Room</h2>
+      <div class="form-group">
+        <label for="room-id-input">Room ID:</label>
+        <input
+          type="text"
+          id="room-id-input"
+          placeholder="Enter room ID from host"
+        />
+      </div>
+      <div class="form-group">
+        <label for="username-input">Username:</label>
+        <input type="text" id="username-input" placeholder="Your name" />
+      </div>
+      <button id="join-btn">Join Room</button>
     </div>
-    <div class="form-group">
-      <label for="username-input">Username:</label>
-      <input type="text" id="username-input" placeholder="Your name">
-    </div>
-    <button id="join-btn">Join Room</button>
-  </div>
 
-  <div id="room-view" style="display: none;">
-    <div class="container">
-      <h2>Connection Status</h2>
-      <div id="status" class="status connected">Connected</div>
-      <div>
-        <strong>Room ID:</strong> <span id="room-id">-</span><br>
-        <strong>Your Stable ID:</strong> <span id="stable-id">-</span><br>
-        <strong>Physical ID:</strong> <span id="physical-id">-</span>
+    <div id="room-view" style="display: none">
+      <div class="container">
+        <h2>Connection Status</h2>
+        <div id="status" class="status connected">Connected</div>
+        <div>
+          <strong>Room ID:</strong> <span id="room-id">-</span><br />
+          <strong>Your Stable ID:</strong> <span id="stable-id">-</span><br />
+          <strong>Physical ID:</strong> <span id="physical-id">-</span>
+        </div>
+      </div>
+
+      <div class="container">
+        <h2>Send Message</h2>
+        <input type="text" id="message-input" placeholder="Type a message" />
+        <button id="send-btn">Send</button>
+      </div>
+
+      <div class="container">
+        <h2>Messages</h2>
+        <div class="messages" id="messages"></div>
+      </div>
+
+      <div class="container">
+        <h2>Client Controls</h2>
+        <button class="danger" id="leave-btn">Leave Room</button>
       </div>
     </div>
 
-    <div class="container">
-      <h2>Send Message</h2>
-      <input type="text" id="message-input" placeholder="Type a message">
-      <button id="send-btn">Send</button>
-    </div>
-
-    <div class="container">
-      <h2>Messages</h2>
-      <div class="messages" id="messages"></div>
-    </div>
-
-    <div class="container">
-      <h2>Client Controls</h2>
-      <button class="danger" id="leave-btn">Leave Room</button>
-    </div>
-  </div>
-
-  <script type="module" src="./client.js"></script>
-</body>
+    <script type="module" src="./client.js"></script>
+  </body>
 </html>

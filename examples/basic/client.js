@@ -54,7 +54,7 @@ joinBtn.addEventListener('click', async () => {
   try {
     // Join room
     client = await joinRoom(roomId, {
-      metadata: { username: username || 'Anonymous' }
+      metadata: { username: username || 'Anonymous' },
     })
 
     console.log('Joined room successfully')
@@ -70,19 +70,19 @@ joinBtn.addEventListener('click', async () => {
     addMessage('Successfully joined the room!', 'system')
 
     // Receive chat messages
-    client.on('chat', (data) => {
+    client.on('chat', data => {
       if (data.from === client.id) return // Ignore own messages
       const username = data.username || data.from
       addMessage(`${username}: ${data.text}`, 'received')
     })
 
     // Receive welcome message
-    client.on('welcome', (data) => {
+    client.on('welcome', data => {
       addMessage(data.message, 'system')
     })
 
     // Handle connection close
-    client.onClose((reason) => {
+    client.onClose(reason => {
       console.log('Connection closed:', reason)
       updateStatus(`Disconnected: ${reason}`, false)
       addMessage(`Connection closed: ${reason}`, 'system')
@@ -92,7 +92,7 @@ joinBtn.addEventListener('click', async () => {
     })
 
     // Handle errors
-    client.onError((error) => {
+    client.onError(error => {
       console.error('Client error:', error)
       addMessage(`Error: ${error.message}`, 'system')
     })
@@ -111,7 +111,7 @@ joinBtn.addEventListener('click', async () => {
       }
     })
 
-    messageInput.addEventListener('keypress', (e) => {
+    messageInput.addEventListener('keypress', e => {
       if (e.key === 'Enter') {
         sendBtn.click()
       }
@@ -128,7 +128,6 @@ joinBtn.addEventListener('click', async () => {
         updateStatus('Left room', false)
       }
     })
-
   } catch (error) {
     console.error('Failed to join room:', error)
     alert(`Failed to join room: ${error.message}`)

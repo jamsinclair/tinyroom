@@ -44,7 +44,7 @@ describe('Room Unit Tests', () => {
 
   beforeEach(async () => {
     const { createDataPeer } = await import('tinypeer')
-    vi.mocked(createDataPeer).mockImplementation(async (options) => {
+    vi.mocked(createDataPeer).mockImplementation(async options => {
       const id = options?.id || `mock-peer-${Math.random()}`
       return createMockDataPeer(id)
     })
@@ -56,7 +56,7 @@ describe('Room Unit Tests', () => {
     }
     rooms = []
     vi.clearAllMocks()
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await new Promise(resolve => setTimeout(resolve, 200))
   })
 
   describe('Module Loading', () => {
@@ -97,7 +97,10 @@ describe('Room Unit Tests', () => {
     }, 10000)
 
     it('onPeerLeave can only be called once', async () => {
-      const { room } = await createRoom('single-leave-handler-test', TEST_CONFIG)
+      const { room } = await createRoom(
+        'single-leave-handler-test',
+        TEST_CONFIG
+      )
       rooms.push(room)
 
       // First call should succeed
@@ -116,11 +119,19 @@ describe('Room Unit Tests', () => {
       })
       rooms.push(room)
 
-      const joinedPeers: Array<{ id: string; isHost: boolean; metadata?: unknown }> = []
+      const joinedPeers: Array<{
+        id: string
+        isHost: boolean
+        metadata?: unknown
+      }> = []
 
       // Register handler - should fire immediately for host
-      room.onPeerJoin((peer) => {
-        joinedPeers.push({ id: peer.id, isHost: peer.isHost, metadata: peer.metadata })
+      room.onPeerJoin(peer => {
+        joinedPeers.push({
+          id: peer.id,
+          isHost: peer.isHost,
+          metadata: peer.metadata,
+        })
       })
 
       // Should have fired exactly once for the host

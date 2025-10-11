@@ -412,7 +412,9 @@ function buildClient(
     async ping(): Promise<number> {
       if (isHost) {
         // Host cannot ping itself
-        throw new Error('Host cannot ping itself. Use room.ping(peerId) instead')
+        throw new Error(
+          'Host cannot ping itself. Use room.ping(peerId) instead'
+        )
       }
 
       if (!hostConnection) {

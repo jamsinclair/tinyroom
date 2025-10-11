@@ -88,7 +88,7 @@ const roomId = `room-${Math.random().toString(36).substring(2, 9)}`
 
 // Create room
 const { room, client } = await createRoom(roomId, {
-  metadata: { username: 'Host' }
+  metadata: { username: 'Host' },
 })
 
 roomIdEl.textContent = room.id
@@ -96,14 +96,17 @@ addMessage('Room created successfully', 'system')
 addMessage('Share the Room ID with others to let them join', 'system')
 
 // Handle peer join
-room.onPeerJoin((peer) => {
+room.onPeerJoin(peer => {
   console.log('Peer joined:', peer.id, 'isHost:', peer.isHost)
 
   if (peer.isHost) {
     addMessage('You joined as host', 'system')
     addPeerElement(peer.id, peer.metadata, true)
   } else {
-    addMessage(`${peer.metadata?.username || peer.id} joined the room`, 'system')
+    addMessage(
+      `${peer.metadata?.username || peer.id} joined the room`,
+      'system'
+    )
     addPeerElement(peer.id, peer.metadata, false)
     peerHandles.set(peer.id, peer)
 
@@ -115,7 +118,7 @@ room.onPeerJoin((peer) => {
 })
 
 // Handle peer leave
-room.onPeerLeave((peerId) => {
+room.onPeerLeave(peerId => {
   console.log('Peer left:', peerId)
   addMessage(`${peerId} left the room`, 'system')
   removePeerElement(peerId)
@@ -135,18 +138,18 @@ room.on('chat', (data, fromId) => {
     from: fromId,
     username: username,
     text: data.text,
-    timestamp: Date.now()
+    timestamp: Date.now(),
   })
 })
 
 // Receive messages as a client (broadcasts from host)
-client.on('chat', (data) => {
+client.on('chat', data => {
   const peer = room.peers.get(data.from)
   const name = peer?.metadata?.username || data.from
   addMessage(`${name}: ${data.text}`, 'received')
 })
 
-client.on('welcome', (data) => {
+client.on('welcome', data => {
   addMessage(data.message, 'system')
 })
 
@@ -164,7 +167,7 @@ sendBtn.addEventListener('click', async () => {
   }
 })
 
-messageInput.addEventListener('keypress', (e) => {
+messageInput.addEventListener('keypress', e => {
   if (e.key === 'Enter') {
     sendBtn.click()
   }
@@ -172,7 +175,11 @@ messageInput.addEventListener('keypress', (e) => {
 
 // Close room
 closeRoomBtn.addEventListener('click', async () => {
-  if (confirm('Are you sure you want to close the room? All clients will be disconnected.')) {
+  if (
+    confirm(
+      'Are you sure you want to close the room? All clients will be disconnected.'
+    )
+  ) {
     try {
       addMessage('Closing room...', 'system')
       await room.close()

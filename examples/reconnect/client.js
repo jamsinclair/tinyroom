@@ -50,7 +50,7 @@ joinBtn.addEventListener('click', async () => {
         maxRetries: 10,
         backoff: 1000,
         persistAcrossRefresh: true,
-      }
+      },
     })
 
     console.log('Joined room successfully')
@@ -68,8 +68,10 @@ joinBtn.addEventListener('click', async () => {
     addMessage('Successfully joined the room!', 'system')
 
     // Setup reconnection handlers
-    client.onReconnecting((attempt) => {
-      console.log(`[Reconnection] Attempt ${attempt}/${client.reconnectionState.maxRetries || 10}`)
+    client.onReconnecting(attempt => {
+      console.log(
+        `[Reconnection] Attempt ${attempt}/${client.reconnectionState.maxRetries || 10}`
+      )
       updateStatus('reconnecting', `Reconnecting... (attempt ${attempt})`)
       addMessage(`Attempting to reconnect... (attempt ${attempt})`, 'system')
       sendBtn.disabled = true
@@ -87,31 +89,34 @@ joinBtn.addEventListener('click', async () => {
     client.onReconnectionFailed(() => {
       console.error('[Reconnection] All reconnection attempts failed')
       updateStatus('disconnected', 'Disconnected - Reconnection Failed')
-      addMessage('Failed to reconnect after multiple attempts. Please refresh the page.', 'system')
+      addMessage(
+        'Failed to reconnect after multiple attempts. Please refresh the page.',
+        'system'
+      )
       sendBtn.disabled = true
       leaveBtn.disabled = true
     })
 
     // Receive chat messages
-    client.on('chat', (data) => {
+    client.on('chat', data => {
       if (data.from === client.id) return // Ignore own messages
       const username = data.username || data.from
       addMessage(`${username}: ${data.text}`, 'received')
     })
 
     // Receive welcome message
-    client.on('welcome', (data) => {
+    client.on('welcome', data => {
       addMessage(data.message, 'system')
     })
 
     // Receive sync message (after reconnection)
-    client.on('sync', (data) => {
+    client.on('sync', data => {
       addMessage(data.message, 'system')
     })
 
     let roomClosed = false
 
-    client.onClose((reason) => {
+    client.onClose(reason => {
       console.log('Connection closed:', reason)
 
       if (reason === 'room closed') {
@@ -129,7 +134,7 @@ joinBtn.addEventListener('click', async () => {
       }
     })
 
-    client.onError((error) => {
+    client.onError(error => {
       // Suppress data channel errors when room is closing (expected during teardown)
       if (roomClosed && error.message.includes('Data channel error')) {
         return
@@ -153,7 +158,7 @@ joinBtn.addEventListener('click', async () => {
       }
     })
 
-    messageInput.addEventListener('keypress', (e) => {
+    messageInput.addEventListener('keypress', e => {
       if (e.key === 'Enter') {
         sendBtn.click()
       }
@@ -170,7 +175,6 @@ joinBtn.addEventListener('click', async () => {
         updateStatus('disconnected', 'Disconnected')
       }
     })
-
   } catch (error) {
     console.error('Failed to join room:', error)
     alert(`Failed to join room: ${error.message}`)

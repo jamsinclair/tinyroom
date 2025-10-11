@@ -119,7 +119,7 @@ const { room, client } = await createRoom(roomId, {
     maxRetries: 10,
     backoff: 1000,
     persistAcrossRefresh: true,
-  }
+  },
 })
 
 console.log('healthCheckInterval:', room.reconnectionState.healthCheckInterval)
@@ -130,7 +130,7 @@ stableIdEl.textContent = room.reconnectionState.stableId
 addMessage('Room created successfully', 'system')
 
 // Handle peer join
-room.onPeerJoin((peer) => {
+room.onPeerJoin(peer => {
   console.log('Peer joined:', peer.id, 'isHost:', peer.isHost)
 
   if (peer.isHost) {
@@ -154,7 +154,7 @@ room.onPeerJoin((peer) => {
 })
 
 // Handle peer disconnect
-room.onPeerDisconnected((peerId) => {
+room.onPeerDisconnected(peerId => {
   console.log('[Host] Peer disconnected:', peerId)
   console.log('[Host] Waiting for reconnect..')
   addMessage(`${peerId} disconnected - waiting for reconnect..`, 'system')
@@ -162,7 +162,7 @@ room.onPeerDisconnected((peerId) => {
 })
 
 // Handle peer reconnect
-room.onPeerReconnected((peerId) => {
+room.onPeerReconnected(peerId => {
   console.log('[Host] Peer reconnected:', peerId)
   addMessage(`${peerId} reconnected successfully!`, 'system')
   updatePeerElement(peerId, 'reconnected')
@@ -198,15 +198,15 @@ room.on('chat', (data, fromId) => {
 })
 
 // Receive messages as a client (broadcasts)
-client.on('chat', (data) => {
+client.on('chat', data => {
   addMessage(`${data.from}: ${data.text}`, 'received')
 })
 
-client.on('welcome', (data) => {
+client.on('welcome', data => {
   addMessage(data.message, 'system')
 })
 
-client.on('sync', (data) => {
+client.on('sync', data => {
   addMessage(data.message, 'system')
 })
 
@@ -224,7 +224,7 @@ sendBtn.addEventListener('click', async () => {
   }
 })
 
-messageInput.addEventListener('keypress', (e) => {
+messageInput.addEventListener('keypress', e => {
   if (e.key === 'Enter') {
     sendBtn.click()
   }
@@ -232,7 +232,11 @@ messageInput.addEventListener('keypress', (e) => {
 
 // Close room
 closeRoomBtn.addEventListener('click', async () => {
-  if (confirm('Are you sure you want to close the room? All clients will be disconnected.')) {
+  if (
+    confirm(
+      'Are you sure you want to close the room? All clients will be disconnected.'
+    )
+  ) {
     try {
       addMessage('Closing room...', 'system')
       await room.close()

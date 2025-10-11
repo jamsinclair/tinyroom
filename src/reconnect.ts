@@ -16,7 +16,9 @@ export type ReconnectionOptions = {
   healthCheckFailureThreshold?: number
 }
 
-const DEFAULT_RECONNECTION_OPTIONS: Required<Omit<ReconnectionOptions, 'healthCheckInterval'>> & { healthCheckInterval: number | null } = {
+const DEFAULT_RECONNECTION_OPTIONS: Required<
+  Omit<ReconnectionOptions, 'healthCheckInterval'>
+> & { healthCheckInterval: number | null } = {
   timeout: 30000,
   maxRetries: 10,
   backoff: 1000,
@@ -347,7 +349,7 @@ function wrapClient(
     })
 
     // Use built-in onClose to detect room closure
-    client.onClose((reason) => {
+    client.onClose(reason => {
       if (reason === 'room closed') {
         state.roomClosing = true
         // Stop health check immediately when room closes
@@ -360,7 +362,11 @@ function wrapClient(
       }
 
       // Trigger reconnection logic for non-host clients on connection close
-      if (!isHost && reason === 'connection closed' && shouldAttemptReconnect(state)) {
+      if (
+        !isHost &&
+        reason === 'connection closed' &&
+        shouldAttemptReconnect(state)
+      ) {
         attemptReconnection()
       }
     })
@@ -435,7 +441,7 @@ function wrapClient(
 
   // Setup error handler if provided
   if (!isHost && currentConnection) {
-    currentClient.onError((error) => {
+    currentClient.onError(error => {
       // Suppress data channel errors when room is closing
       if (state.roomClosing && error.message.includes('Data channel error')) {
         return
@@ -529,7 +535,9 @@ function wrapClient(
 function wrapHostRoom(
   initialRoom: HostRoom,
   roomId: string,
-  reconnectionOptions: Required<Omit<ReconnectionOptions, 'healthCheckInterval'>> & { healthCheckInterval: number | null },
+  reconnectionOptions: Required<
+    Omit<ReconnectionOptions, 'healthCheckInterval'>
+  > & { healthCheckInterval: number | null },
   stableId: string,
   restoredState?: HostStateSnapshot
 ): ReconnectableHostRoom {
@@ -651,9 +659,7 @@ function wrapHostRoom(
       return
     }
 
-    const metadata = peer.metadata as
-      | { _stableId?: string }
-      | undefined
+    const metadata = peer.metadata as { _stableId?: string } | undefined
     const providedStableId = metadata?._stableId
     const peerStableId = providedStableId || generateStableId()
 

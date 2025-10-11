@@ -103,7 +103,7 @@ client.onReconnected(() => {
 })
 ```
 
-See [reconnectmd](./reconnectmd) for full documentation.
+See [reconnect.md](./docs/reconnect.md) for full documentation.
 
 ## API
 
@@ -460,7 +460,7 @@ function onPlayerInput(x, y) {
 }
 ```
 
-For reconnection examples, see [reconnectmd](./reconnectmd).
+For reconnection examples, see [reconnect.md](./docs/reconnect.md).
 
 ## Advanced Topics
 

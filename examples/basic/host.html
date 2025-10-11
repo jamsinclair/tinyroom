@@ -1,37 +1,56 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-  <meta charset="UTF-8">
-  <title>TinyRoom Basic - Host</title>
-</head>
-<body>
-  <h1>TinyRoom Basic Example - Host</h1>
+  <head>
+    <meta charset="UTF-8" />
+    <title>TinyRoom Basic - Host</title>
+  </head>
+  <body>
+    <h1>TinyRoom Basic Example - Host</h1>
 
-  <div>
-    <h2>Room Info</h2>
-    <p><strong>Room ID:</strong> <span id="room-id">Creating...</span></p>
-    <p><em>Share this ID with clients so they can join</em></p>
-  </div>
-
-  <div>
-    <h2>Connected Peers</h2>
-    <div id="peers"></div>
-    <p id="no-peers" style="color: #666;">No clients connected yet</p>
-  </div>
-
-  <div>
-    <h2>Chat</h2>
-    <div id="messages" style="border: 1px solid #ccc; padding: 10px; height: 300px; overflow-y: auto; margin-bottom: 10px;"></div>
     <div>
-      <input type="text" id="message-input" placeholder="Type a message..." style="width: 70%;" />
-      <button id="send-btn">Send</button>
+      <h2>Room Info</h2>
+      <p><strong>Room ID:</strong> <span id="room-id">Creating...</span></p>
+      <p><em>Share this ID with clients so they can join</em></p>
     </div>
-  </div>
 
-  <div style="margin-top: 20px;">
-    <button id="close-room-btn" style="background-color: #dc3545; color: white;">Close Room</button>
-  </div>
+    <div>
+      <h2>Connected Peers</h2>
+      <div id="peers"></div>
+      <p id="no-peers" style="color: #666">No clients connected yet</p>
+    </div>
 
-  <script type="module" src="./host.js"></script>
-</body>
+    <div>
+      <h2>Chat</h2>
+      <div
+        id="messages"
+        style="
+          border: 1px solid #ccc;
+          padding: 10px;
+          height: 300px;
+          overflow-y: auto;
+          margin-bottom: 10px;
+        "
+      ></div>
+      <div>
+        <input
+          type="text"
+          id="message-input"
+          placeholder="Type a message..."
+          style="width: 70%"
+        />
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+
+    <div style="margin-top: 20px">
+      <button
+        id="close-room-btn"
+        style="background-color: #dc3545; color: white"
+      >
+        Close Room
+      </button>
+    </div>
+
+    <script type="module" src="./host.js"></script>
+  </body>
 </html>

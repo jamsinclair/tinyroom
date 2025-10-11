@@ -1,49 +1,78 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-  <meta charset="UTF-8">
-  <title>TinyRoom Basic - Client</title>
-</head>
-<body>
-  <h1>TinyRoom Basic Example - Client</h1>
+  <head>
+    <meta charset="UTF-8" />
+    <title>TinyRoom Basic - Client</title>
+  </head>
+  <body>
+    <h1>TinyRoom Basic Example - Client</h1>
 
-  <div id="join-form">
-    <h2>Join Room</h2>
-    <div>
-      <label>Room ID:</label><br>
-      <input type="text" id="room-id-input" placeholder="Paste room ID here" style="width: 300px;" />
-    </div>
-    <div style="margin-top: 10px;">
-      <label>Username (optional):</label><br>
-      <input type="text" id="username-input" placeholder="Your name" style="width: 300px;" />
-    </div>
-    <div style="margin-top: 10px;">
-      <button id="join-btn">Join Room</button>
-    </div>
-  </div>
-
-  <div id="room-view" style="display: none;">
-    <div>
-      <h2>Room Info</h2>
-      <p><strong>Room ID:</strong> <span id="room-id"></span></p>
-      <p><strong>Your ID:</strong> <span id="peer-id"></span></p>
-      <p><strong>Status:</strong> <span id="status" class="connected">Connected</span></p>
-    </div>
-
-    <div>
-      <h2>Chat</h2>
-      <div id="messages" style="border: 1px solid #ccc; padding: 10px; height: 300px; overflow-y: auto; margin-bottom: 10px;"></div>
+    <div id="join-form">
+      <h2>Join Room</h2>
       <div>
-        <input type="text" id="message-input" placeholder="Type a message..." style="width: 70%;" />
-        <button id="send-btn">Send</button>
+        <label>Room ID:</label><br />
+        <input
+          type="text"
+          id="room-id-input"
+          placeholder="Paste room ID here"
+          style="width: 300px"
+        />
+      </div>
+      <div style="margin-top: 10px">
+        <label>Username (optional):</label><br />
+        <input
+          type="text"
+          id="username-input"
+          placeholder="Your name"
+          style="width: 300px"
+        />
+      </div>
+      <div style="margin-top: 10px">
+        <button id="join-btn">Join Room</button>
       </div>
     </div>
 
-    <div style="margin-top: 20px;">
-      <button id="leave-btn" style="background-color: #dc3545; color: white;">Leave Room</button>
-    </div>
-  </div>
+    <div id="room-view" style="display: none">
+      <div>
+        <h2>Room Info</h2>
+        <p><strong>Room ID:</strong> <span id="room-id"></span></p>
+        <p><strong>Your ID:</strong> <span id="peer-id"></span></p>
+        <p>
+          <strong>Status:</strong>
+          <span id="status" class="connected">Connected</span>
+        </p>
+      </div>
 
-  <script type="module" src="./client.js"></script>
-</body>
+      <div>
+        <h2>Chat</h2>
+        <div
+          id="messages"
+          style="
+            border: 1px solid #ccc;
+            padding: 10px;
+            height: 300px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+          "
+        ></div>
+        <div>
+          <input
+            type="text"
+            id="message-input"
+            placeholder="Type a message..."
+            style="width: 70%"
+          />
+          <button id="send-btn">Send</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 20px">
+        <button id="leave-btn" style="background-color: #dc3545; color: white">
+          Leave Room
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="./client.js"></script>
+  </body>
 </html>

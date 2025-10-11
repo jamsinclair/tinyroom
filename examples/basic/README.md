@@ -14,16 +14,19 @@ A minimal chat room example demonstrating core TinyRoom features without reconne
 ## Running the Example
 
 1. Start the development server from the project root:
+
    ```bash
    npm run dev
    ```
 
 2. Open the host page in one browser tab:
+
    ```
    http://localhost:5173/examples/basic/host.html
    ```
 
 3. Open the client page in another tab (or different browser):
+
    ```
    http://localhost:5173/examples/basic/client.html
    ```
@@ -37,6 +40,7 @@ A minimal chat room example demonstrating core TinyRoom features without reconne
 ### Host Side
 
 The host creates a room and receives two objects:
+
 - `room` - Room management interface (host-only powers)
 - `client` - Client interface (same as everyone else)
 
@@ -44,7 +48,7 @@ The host creates a room and receives two objects:
 const { room, client } = await createRoom(roomId)
 
 // Host manages the room
-room.onPeerJoin((peer) => {
+room.onPeerJoin(peer => {
   console.log(`${peer.id} joined`)
 })
 
@@ -55,7 +59,7 @@ room.on('chat', (data, fromId) => {
 
 // Host also participates as a client
 client.send('chat', { text: 'Hello!' })
-client.on('chat', (data) => {
+client.on('chat', data => {
   console.log(`${data.from}: ${data.text}`)
 })
 ```
@@ -71,7 +75,7 @@ const client = await joinRoom(roomId)
 client.send('chat', { text: 'Hi!' })
 
 // Receive broadcasts from host
-client.on('chat', (data) => {
+client.on('chat', data => {
   console.log(`${data.from}: ${data.text}`)
 })
 ```
@@ -109,7 +113,7 @@ room.on('chat', (data, fromId) => {
 })
 
 // The broadcast reaches everyone, including host's client.on()
-client.on('chat', (data) => {
+client.on('chat', data => {
   // Host sees their own message here too
 })
 ```
@@ -117,24 +121,29 @@ client.on('chat', (data) => {
 ## Testing Features
 
 ### Send Messages
+
 - Type in the message input and click "Send" (or press Enter)
 - Messages are sent to the host, validated, and broadcast to all clients
 
 ### Kick a Peer (Host Only)
+
 - Click the "Kick" button on any client in the peers list
 - The client will be disconnected and removed from the room
 
 ### Leave Room (Client)
+
 - Click "Leave Room" to intentionally disconnect
 - The host will be notified via `onPeerLeave()`
 
 ### Close Room (Host)
+
 - Click "Close Room" to shut down the entire room
 - All clients will be disconnected
 
 ## Differences from Reconnect Example
 
 This basic example does NOT include:
+
 - Automatic reconnection after disconnects
 - Stable peer identities across reconnections
 - Health checks (ping/pong monitoring)
