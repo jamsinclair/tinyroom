@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Host - TinyRoom Reconnection Example</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .container {
+      margin-bottom: 20px;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 4px;
+      margin-bottom: 10px;
+    }
+    .status.connected {
+      background-color: #d4edda;
+      color: #155724;
+    }
+    .status.disconnected {
+      background-color: #f8d7da;
+      color: #721c24;
+    }
+    .peer {
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      margin-bottom: 10px;
+    }
+    .peer.host {
+      background-color: #e7f3ff;
+    }
+    .peer.disconnected {
+      background-color: #fff3cd;
+      border-color: #ffc107;
+    }
+    .peer-actions {
+      margin-top: 5px;
+    }
+    button {
+      padding: 8px 12px;
+      margin-right: 5px;
+      cursor: pointer;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background-color: white;
+    }
+    button:hover {
+      background-color: #f0f0f0;
+    }
+    button.danger {
+      background-color: #dc3545;
+      color: white;
+      border-color: #dc3545;
+    }
+    button.danger:hover {
+      background-color: #c82333;
+    }
+    button.warning {
+      background-color: #ffc107;
+      color: black;
+      border-color: #ffc107;
+    }
+    button.warning:hover {
+      background-color: #e0a800;
+    }
+    .messages {
+      max-height: 300px;
+      overflow-y: auto;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      padding: 10px;
+    }
+    .message {
+      margin-bottom: 5px;
+      padding: 5px;
+      border-radius: 3px;
+    }
+    .message.sent {
+      background-color: #e7f3ff;
+    }
+    .message.received {
+      background-color: #f0f0f0;
+    }
+    .message.system {
+      background-color: #fff3cd;
+      font-style: italic;
+    }
+    input[type="text"] {
+      padding: 8px;
+      width: 300px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Host - TinyRoom Reconnection</h1>
+
+  <div class="container">
+    <h2>Room Info</h2>
+    <div class="status connected">
+      <strong>Room ID:</strong> <span id="room-id">Creating...</span><br>
+      <strong>Stable ID:</strong> <span id="stable-id">-</span>
+    </div>
+  </div>
+
+  <div class="container">
+    <h2>Connected Peers</h2>
+    <div id="peers"></div>
+    <div id="no-peers" style="color: #666; font-style: italic;">No peers connected yet</div>
+  </div>
+
+  <div class="container">
+    <h2>Send Message</h2>
+    <input type="text" id="message-input" placeholder="Type a message">
+    <button id="send-btn">Send to All</button>
+  </div>
+
+  <div class="container">
+    <h2>Messages</h2>
+    <div class="messages" id="messages"></div>
+  </div>
+
+  <div class="container">
+    <h2>Room Controls</h2>
+    <button class="danger" id="close-room-btn">Close Room</button>
+  </div>
+
+  <script type="module" src="./host.js"></script>
+</body>
+</html>
