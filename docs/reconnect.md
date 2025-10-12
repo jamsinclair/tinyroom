@@ -20,7 +20,7 @@ import { createRoom, joinRoom, joinOrCreateRoom } from 'tinyroom/reconnect'
 
 **Stable Peer Identities:**
 - Each peer gets a stable ID that persists across disconnections
-- Stored in localStorage (optional, configurable)
+- Stored in sessionStorage (optional, configurable)
 - Host maintains mapping between stable IDs and physical connection IDs
 
 **Automatic Reconnection:**
@@ -46,7 +46,7 @@ const { room, client } = await createRoom('my-room', {
     timeout: 30000,                      // Grace period before timeout (ms)
     maxRetries: 10,                      // Max reconnection attempts
     backoff: 1000,                       // Initial backoff delay (ms), exponential
-    persistAcrossRefresh: true,          // Store stable ID in localStorage
+    persistAcrossRefresh: true,          // Store stable ID in sessionStorage
     healthCheckInterval: 10000,          // Ping interval (ms), null to disable
     healthCheckFailureThreshold: 2,      // Consecutive failures before disconnect
   }
@@ -260,7 +260,7 @@ function onLogout() {
 
 In reconnection mode:
 
-- **Stable ID**: Persists across disconnections, stored in localStorage
+- **Stable ID**: Persists across disconnections, stored in sessionStorage
 - **Physical ID**: Changes with each new WebRTC connection
 
 Host maintains the mapping. Developers always work with stable IDs.

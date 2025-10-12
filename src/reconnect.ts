@@ -103,35 +103,35 @@ function generateStableId(): string {
 }
 
 function getStorageKey(roomId: string, suffix?: string): string {
-  const base = `tinyroom:reconnection:${roomId}`
+  const base = `tinyroom:reconnect:${roomId}`
   return suffix ? `${base}:${suffix}` : base
 }
 
 function loadStableId(key: string): string | null {
-  if (typeof localStorage === 'undefined') return null
+  if (typeof sessionStorage === 'undefined') return null
 
   try {
-    return localStorage.getItem(key)
+    return sessionStorage.getItem(key)
   } catch {
     return null
   }
 }
 
 function saveStableId(key: string, id: string): void {
-  if (typeof localStorage === 'undefined') return
+  if (typeof sessionStorage === 'undefined') return
 
   try {
-    localStorage.setItem(key, id)
+    sessionStorage.setItem(key, id)
   } catch {
-    // localStorage not available or full
+    // sessionStorage not available or full
   }
 }
 
 function clearStableId(key: string): void {
-  if (typeof localStorage === 'undefined') return
+  if (typeof sessionStorage === 'undefined') return
 
   try {
-    localStorage.removeItem(key)
+    sessionStorage.removeItem(key)
   } catch {
     // Ignore errors
   }
