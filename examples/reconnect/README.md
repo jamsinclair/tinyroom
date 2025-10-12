@@ -94,7 +94,7 @@ This example demonstrates the TinyRoom reconnection layer, which provides automa
 
 ### Stable ID vs Physical ID
 
-- **Stable ID**: Persists across reconnections, stored in localStorage
+- **Stable ID**: Persists across reconnections, stored in sessionStorage
 - **Physical ID**: Changes with each new WebRTC connection
 - Host tracks the mapping between stable and physical IDs
 
@@ -139,7 +139,7 @@ const { room, client } = await createRoom('my-room', {
     timeout: 30000, // Grace period before timeout (ms)
     maxRetries: 10, // Max reconnection attempts
     backoff: 1000, // Initial backoff delay (ms), exponential
-    persistAcrossRefresh: true, // Store stable ID in localStorage
+    persistAcrossRefresh: true, // Store stable ID in sessionStorage
     healthCheckInterval: 15000, // Ping interval (ms), null to disable
     healthCheckFailureThreshold: 2, // Consecutive failures before disconnect
   },

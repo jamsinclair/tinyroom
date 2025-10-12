@@ -148,7 +148,7 @@ This basic example does NOT include:
 - Stable peer identities across reconnections
 - Health checks (ping/pong monitoring)
 - Grace periods for temporary disconnections
-- localStorage persistence
+- sessionStorage persistence
 
 For those features, see the [reconnect example](../reconnect/).
 

@@ -7,16 +7,19 @@
 > [!WARNING]
 > This project is in early development. The API may change before a stable 1.0 release. Use with caution in production.
 
-A minimalistic room/lobby system for multiplayer applications. Built on [TinyPeer](https://github.com/jamsinclair/tinypeer). Uses the PeerJS Server for signaling.
+A tiny, host‑authoritative P2P room/lobby for the browser. Built on [TinyPeer](https://github.com/jamsinclair/tinypeer) with [PeerJS Server](https://peerjs.com/server) signaling. One peer hosts the room (authority) and everyone, including the host, joins as a client.
+
+This gives a clean separation of concerns: write client code as if everyone talks to a single remote server.
 
 ## Why TinyRoom?
 
-- **Simple** - The room is the "server", everyone is a client (including host)
-- **Reconnect** - Automatic reconnection with health checks and stable IDs
-- **Tiny** - Minimal bundle size, zero dependencies beyond [TinyPeer](https://github.com/jamsinclair/tinypeer)
-- **Flexible** - Two modes: basic rooms or rooms with automatic reconnection
+- **Host‑authoritative rooms** – One peer acts as the room/server; same client API for everyone (host included)
+- **No server** – Uses a public signaling server (PeerJS) only; messages sent peer-to-peer over WebRTC data channels
+- **Reconnect that sticks** – Optional layer with health checks, grace periods, and stable IDs across refreshes
+- **Small and focused** – Minimal bundle, zero deps beyond [TinyPeer](https://github.com/jamsinclair/tinypeer)
+- **Flexible by design** – Start with basic rooms; add reconnection when you need it
 
-Perfect for multiplayer games, collaborative tools, and real-time apps where one peer manages connections and game state (Host/Client pattern).
+Great for multiplayer games, collaborative tools, and real‑time apps where a single peer manages connections and game state.
 
 ## Installation
 
@@ -28,19 +31,21 @@ npm install tinyroom
 
 ### Basic Room (No Reconnection)
 
+#### Host
+
 ```typescript
 import { createRoom, joinRoom } from 'tinyroom'
 
-// HOST: Create room and manage connections
 const { room, client } = await createRoom('game-123', {
   metadata: { username: 'Alice' }
 })
 
-// Manage room (host only)
+// Manage room
 room.onPeerJoin((peer) => {
   console.log(`${peer.id} joined`)
 })
 
+// Handle messages from clients
 room.on('move', (data, fromId) => {
   // Validate and relay to everyone
   room.broadcast('move', { player: fromId, ...data })
@@ -51,7 +56,11 @@ client.send('move', { x: 5, y: 10 })
 client.on('move', (data) => {
   console.log(`Player ${data.player} moved`)
 })
+```
 
+#### Client
+
+```typescript
 // CLIENT: Join existing room
 const client = await joinRoom('game-123', {
   metadata: { username: 'Bob' }
@@ -65,10 +74,11 @@ client.on('move', (data) => {
 
 ### With Automatic Reconnection
 
+#### Host
+
 ```typescript
 import { createRoom, joinRoom } from 'tinyroom/reconnect'
 
-// HOST
 const { room, client } = await createRoom('game-123', {
   metadata: { username: 'Alice' },
   reconnection: {
@@ -87,8 +97,11 @@ room.onPeerReconnected((peerId) => {
   console.log(`${peerId} reconnected!`)
   room.sendToPeer('sync', getCurrentState(), peerId)
 })
+```
 
-// CLIENT
+#### Client
+
+```typescript
 const client = await joinRoom('game-123', {
   metadata: { username: 'Bob' },
   reconnection: { timeout: 30000 }
@@ -336,132 +349,6 @@ TinyRoom supports automatic reconnection with health checks and stable peer iden
 
 See [reconnect.md](./docs/reconnect.md) for full documentation.
 
-## Examples
-
-### Simple Chat Room
-
-```typescript
-import { createRoom, joinRoom } from 'tinyroom'
-
-// HOST
-const { room, client } = await createRoom('chat-123')
-
-room.onPeerJoin((peer) => {
-  console.log(`${peer.id} joined`)
-  room.broadcast('user-joined', { userId: peer.id })
-})
-
-room.on('chat', (data, fromId) => {
-  // Relay to everyone
-  room.broadcast('chat', {
-    from: fromId,
-    message: data.message,
-    timestamp: Date.now()
-  })
-})
-
-// Host can chat too
-client.send('chat', { message: 'Hello everyone!' })
-client.on('chat', (data) => {
-  displayMessage(data.from, data.message, data.timestamp)
-})
-
-// CLIENT
-const client = await joinRoom('chat-123')
-
-client.send('chat', { message: 'Hi!' })
-client.on('chat', (data) => {
-  displayMessage(data.from, data.message, data.timestamp)
-})
-```
-
-### Multiplayer Game with Validation
-
-```typescript
-import { createRoom, joinRoom } from 'tinyroom'
-
-// HOST
-const { room, client } = await createRoom('game-123')
-
-const gameState = {
-  players: new Map(),
-  started: false
-}
-
-room.onPeerJoin((peer) => {
-  // Validate join
-  if (gameState.started) {
-    peer.close('Game already started')
-    return
-  }
-
-  if (gameState.players.size >= 4) {
-    peer.close('Room is full')
-    return
-  }
-
-  // Initialize player
-  gameState.players.set(peer.id, { x: 0, y: 0, health: 100 })
-
-  // Send game state to new player
-  room.sendToPeer('game-state', {
-    players: Array.from(gameState.players.entries())
-  }, peer.id)
-
-  // Start when we have 4 players
-  if (gameState.players.size === 4) {
-    gameState.started = true
-    room.broadcast('game-start', { timestamp: Date.now() })
-  }
-})
-
-// Validate and relay moves
-room.on('move', (data, fromId) => {
-  const player = gameState.players.get(fromId)
-  if (!player) return
-
-  if (!isValidMove(player, data.x, data.y)) {
-    room.sendToPeer('invalid-move', { reason: 'Out of bounds' }, fromId)
-    return
-  }
-
-  // Update state
-  player.x = data.x
-  player.y = data.y
-
-  // Relay to everyone
-  room.broadcast('move', { playerId: fromId, x: data.x, y: data.y })
-})
-
-// Host plays too
-client.send('move', { x: 10, y: 10 })
-client.on('move', (data) => {
-  updatePlayerSprite(data.playerId, data.x, data.y)
-})
-
-// CLIENT
-const client = await joinRoom('game-123')
-
-client.on('game-state', (data) => {
-  initializeGame(data.players)
-})
-
-client.on('game-start', () => {
-  startGameLoop()
-})
-
-client.on('move', (data) => {
-  updatePlayerSprite(data.playerId, data.x, data.y)
-})
-
-// Send move
-function onPlayerInput(x, y) {
-  client.send('move', { x, y })
-}
-```
-
-For reconnection examples, see [reconnect.md](./docs/reconnect.md).
-
 ## Advanced Topics
 
 ### Host as Player
@@ -508,7 +395,13 @@ client.on('move', (data) => {
 })
 ```
 
-## Working Example
+## Examples
+
+### Basic Room
+
+See the [basic room example](examples/basic/) for a complete working demo.
+
+### Reconnection
 
 See the [reconnection example](examples/reconnect/) for a complete working demo with:
 - Host controls (simulate disconnect, kick peer)
