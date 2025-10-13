@@ -82,9 +82,9 @@ import { createRoom, joinRoom } from 'tinyroom/reconnect'
 const { room, client } = await createRoom('game-123', {
   metadata: { username: 'Alice' },
   reconnection: {
-    timeout: 30000,                    // Grace period before timeout
-    healthCheckInterval: 10000,        // Ping every 10s
-    persistAcrossRefresh: true         // Stable IDs across page refresh
+    timeout: 30000,                    // Optional: Grace period before timeout
+    healthCheckInterval: 10000,        // Optional: Ping every 10s
+    persistAcrossRefresh: true         // Optional: Stable IDs across page refresh
   }
 })
 
@@ -104,7 +104,7 @@ room.onPeerReconnected((peerId) => {
 ```typescript
 const client = await joinRoom('game-123', {
   metadata: { username: 'Bob' },
-  reconnection: { timeout: 30000 }
+  reconnection: { timeout: 10000 } // Changes from default 30s to 10s
 })
 
 client.onReconnecting((attempt) => {
@@ -177,6 +177,21 @@ if (room) {
 
 // Everyone uses client the same way
 client.send('hello', { message: 'Hi!' })
+```
+
+**With Reconnection:** When using `tinyroom/reconnect` with `persistAcrossRefresh: true`, `joinOrCreateRoom` automatically resumes your previous role after a page refresh:
+
+```typescript
+import { joinOrCreateRoom } from 'tinyroom/reconnect'
+
+// Same code works on first visit AND after page refresh
+const { room, client } = await joinOrCreateRoom('my-room', {
+  reconnection: { persistAcrossRefresh: true }
+})
+
+// After refresh, automatically:
+// - Reclaims host role if you were host
+// - Rejoins as client with stable ID if you were client
 ```
 
 **Returns:** `{ room?: HostRoom, client: Client }`
@@ -284,6 +299,8 @@ The `client` object is used by everyone (including host) for player behavior.
 
 **Properties:**
 - `id: string` - This client's peer ID
+  - In basic mode: returns the physical connection ID
+  - In reconnection mode: returns the stable ID (persists across reconnections)
 
 **Methods:**
 

@@ -60,7 +60,7 @@ export type RoomOptions = {
 function buildHostRoom(
   peer: DataPeer,
   connections: Map<string, Connection>,
-  eventHandlers: Map<string, Array<(data: unknown, from: string) => void>>,
+  eventHandlers: Map<string, ((data: unknown, from: string) => void) | null>,
   peers: Map<string, Peer>,
   onHostClientSend: (event: string, data: unknown, metadata?: unknown) => void
 ): HostRoom {
@@ -70,6 +70,7 @@ function buildHostRoom(
         peer: Peer & { isHost: boolean; close: (reason?: string) => void }
       ) => void)
     | null = null
+  let peerJoinHandlerSetOnce = false // Track if handler was set for first-time host callback
   let peerLeaveHandler: ((peerId: string) => void) | null = null
 
   // Ping tracking
@@ -126,8 +127,8 @@ function buildHostRoom(
           return
         }
 
-        const handlers = eventHandlers.get(envelope._event) || []
-        for (const handler of handlers) {
+        const handler = eventHandlers.get(envelope._event)
+        if (handler) {
           handler(data, conn.peer)
         }
       }
@@ -160,10 +161,7 @@ function buildHostRoom(
     id: peer.id,
     peers,
     on(event: string, handler: (data: unknown, fromId: string) => void): void {
-      if (!eventHandlers.has(event)) {
-        eventHandlers.set(event, [])
-      }
-      eventHandlers.get(event)!.push(handler)
+      eventHandlers.set(event, handler)
     },
     async broadcast(
       event: string,
@@ -242,27 +240,24 @@ function buildHostRoom(
         peer: Peer & { isHost: boolean; close: (reason?: string) => void }
       ) => void
     ): void {
-      if (peerJoinHandler !== null) {
-        throw new Error('onPeerJoin can only be called once')
-      }
       peerJoinHandler = handler
 
-      // Immediately fire for host only
-      const hostPeer = peers.get(peer.id)!
-      handler({
-        ...hostPeer,
-        isHost: true,
-        close: (_reason?: string) => {
-          throw new Error(
-            'Host cannot close themselves. Use room.close() to close the room.'
-          )
-        },
-      })
+      // Immediately fire for host only on first registration
+      if (!peerJoinHandlerSetOnce) {
+        peerJoinHandlerSetOnce = true
+        const hostPeer = peers.get(peer.id)!
+        handler({
+          ...hostPeer,
+          isHost: true,
+          close: (_reason?: string) => {
+            throw new Error(
+              'Host cannot close themselves. Use room.close() to close the room.'
+            )
+          },
+        })
+      }
     },
     onPeerLeave(handler: (peerId: string) => void): void {
-      if (peerLeaveHandler !== null) {
-        throw new Error('onPeerLeave can only be called once')
-      }
       peerLeaveHandler = handler
     },
     async close(): Promise<void> {
@@ -299,7 +294,7 @@ function buildClient(
   peerId: string,
   isHost: boolean,
   hostConnection: Connection | null,
-  eventHandlers: Map<string, Array<(data: unknown, from: string) => void>>,
+  eventHandlers: Map<string, ((data: unknown, from: string) => void) | null>,
   onSend: (event: string, data: unknown, metadata?: unknown) => Promise<void>
 ): Client {
   // Single handlers for lifecycle events
@@ -359,8 +354,8 @@ function buildClient(
         }
 
         // Handle regular user events
-        const handlers = eventHandlers.get(envelope._event) || []
-        for (const handler of handlers) {
+        const handler = eventHandlers.get(envelope._event)
+        if (handler) {
           handler(data, envelope._from || hostConnection.peer)
         }
       }
@@ -404,10 +399,7 @@ function buildClient(
       }
     },
     on(event: string, handler: (data: unknown, fromId: string) => void): void {
-      if (!eventHandlers.has(event)) {
-        eventHandlers.set(event, [])
-      }
-      eventHandlers.get(event)!.push(handler)
+      eventHandlers.set(event, handler)
     },
     async ping(): Promise<number> {
       if (isHost) {
@@ -448,15 +440,9 @@ function buildClient(
       })
     },
     onClose(handler: (reason: string) => void): void {
-      if (closeHandler !== null) {
-        throw new Error('onClose can only be called once')
-      }
       closeHandler = handler
     },
     onError(handler: (error: Error) => void): void {
-      if (errorHandler !== null) {
-        throw new Error('onError can only be called once')
-      }
       errorHandler = handler
     },
     leave(): void {
@@ -479,11 +465,11 @@ export async function createRoom(
   const connections = new Map<string, Connection>()
   const roomEventHandlers = new Map<
     string,
-    Array<(data: unknown, from: string) => void>
+    ((data: unknown, from: string) => void) | null
   >()
   const clientEventHandlers = new Map<
     string,
-    Array<(data: unknown, from: string) => void>
+    ((data: unknown, from: string) => void) | null
   >()
   const peers = new Map<string, Peer>()
 
@@ -500,8 +486,8 @@ export async function createRoom(
     _metadata?: unknown
   ) => {
     // Trigger room.on() handlers
-    const handlers = roomEventHandlers.get(event) || []
-    for (const handler of handlers) {
+    const handler = roomEventHandlers.get(event)
+    if (handler) {
       handler(data, peer.id)
     }
   }
@@ -512,8 +498,8 @@ export async function createRoom(
     data: unknown,
     _metadata?: unknown
   ) => {
-    const handlers = clientEventHandlers.get(event) || []
-    for (const handler of handlers) {
+    const handler = clientEventHandlers.get(event)
+    if (handler) {
       handler(data, peer.id)
     }
   }
@@ -558,7 +544,7 @@ export async function joinRoomInternal(
     // Create event handlers map
     const eventHandlers = new Map<
       string,
-      Array<(data: unknown, from: string) => void>
+      ((data: unknown, from: string) => void) | null
     >()
 
     // Build client

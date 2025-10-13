@@ -795,8 +795,8 @@ describe('Room Integration Tests', () => {
   })
 
   describe('Event Handlers', () => {
-    it('supports multiple handlers for same event', async () => {
-      const { room } = await createRoom('multi-handler-room', TEST_CONFIG)
+    it('most recent handler wins when replacing handlers', async () => {
+      const { room } = await createRoom('handler-replace-room', TEST_CONFIG)
       rooms.push(room)
 
       let joinCount = 0
@@ -807,7 +807,7 @@ describe('Room Integration Tests', () => {
         })
       })
 
-      const client = await joinRoom('multi-handler-room', TEST_CONFIG)
+      const client = await joinRoom('handler-replace-room', TEST_CONFIG)
       clients.push(client)
 
       await peerJoinPromise
@@ -815,29 +815,72 @@ describe('Room Integration Tests', () => {
       const handler1Calls: unknown[] = []
       const handler2Calls: unknown[] = []
 
-      const messagePromises = [
-        new Promise<void>(resolve => {
-          client.on('multi', data => {
-            handler1Calls.push(data)
-            resolve()
-          })
-        }),
-        new Promise<void>(resolve => {
-          client.on('multi', data => {
-            handler2Calls.push(data)
-            resolve()
-          })
-        }),
-      ]
+      // Register first handler
+      client.on('replace-test', data => {
+        handler1Calls.push(data)
+      })
 
-      await room.sendToPeer('multi', { value: 42 }, client.id)
+      // Replace with second handler
+      client.on('replace-test', data => {
+        handler2Calls.push(data)
+      })
 
-      await Promise.all(messagePromises)
+      const messagePromise = new Promise<void>(resolve => {
+        // Wait a bit to ensure message is processed
+        setTimeout(resolve, 200)
+      })
 
-      expect(handler1Calls.length).toBe(1)
+      await room.sendToPeer('replace-test', { value: 42 }, client.id)
+
+      await messagePromise
+
+      // Only the second (most recent) handler should have been called
+      expect(handler1Calls.length).toBe(0)
       expect(handler2Calls.length).toBe(1)
-      expect(handler1Calls[0]).toEqual({ value: 42 })
       expect(handler2Calls[0]).toEqual({ value: 42 })
+    }, 10000)
+
+    it('simulates React re-render scenario with handler replacement', async () => {
+      const { room } = await createRoom('react-rerender-room', TEST_CONFIG)
+      rooms.push(room)
+
+      const receivedPeers: string[] = []
+
+      // Simulate first render
+      room.onPeerJoin(peer => {
+        receivedPeers.push(`render1:${peer.id}`)
+      })
+
+      // Host should have been added
+      expect(receivedPeers.length).toBe(1)
+      expect(receivedPeers[0]).toBe('render1:react-rerender-room')
+
+      // Simulate re-render with different dependency
+      room.onPeerJoin(peer => {
+        receivedPeers.push(`render2:${peer.id}`)
+      })
+
+      // Should not have fired again for host
+      expect(receivedPeers.length).toBe(1)
+
+      // Now add a new peer - only second handler should fire
+      let joinCount = 0
+      const peerJoinPromise = new Promise<void>(resolve => {
+        room.onPeerJoin(peer => {
+          receivedPeers.push(`render3:${peer.id}`)
+          if (++joinCount === 1) resolve() // Will fire for new client only
+        })
+      })
+
+      const client = await joinRoom('react-rerender-room', TEST_CONFIG)
+      clients.push(client)
+
+      await peerJoinPromise
+
+      // Should have the host from render1, and new client from render3
+      expect(receivedPeers.length).toBe(2)
+      expect(receivedPeers[0]).toBe('render1:react-rerender-room')
+      expect(receivedPeers[1]).toContain('render3:')
     }, 10000)
   })
 

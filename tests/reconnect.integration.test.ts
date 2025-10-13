@@ -1,5 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { createRoom, joinRoom } from '../src/reconnect.js'
+import {
+  createRoom,
+  joinRoom,
+  getRecentSession,
+} from '../src/reconnect.js'
 import type {
   ReconnectableHostRoom,
   ReconnectableClient,
@@ -78,7 +82,6 @@ describe('Basic Reconnection Flow', () => {
     await peerJoinPromise
 
     const clientStableId = client.reconnectionState.stableId
-    const clientPhysicalId = client.id
 
     expect(room.peers.size).toBe(2) // Host + client
     expect(peerHandle).not.toBeNull()
@@ -130,11 +133,8 @@ describe('Basic Reconnection Flow', () => {
     expect(reconnectedCount).toBe(1)
     expect(reconnectingCount).toBeGreaterThan(0)
 
-    // Verify stable ID persists
-    expect(client.reconnectionState.stableId).toBe(clientStableId)
-
-    // Verify physical ID changed
-    expect(client.id).not.toBe(clientPhysicalId)
+    // Verify stable ID persists (client.id now returns stable ID)
+    expect(client.id).toBe(clientStableId)
 
     // Verify peer is still in room
     expect(room.peers.size).toBe(2)
@@ -828,15 +828,14 @@ describe('Basic Reconnection Flow', () => {
     await peerJoinPromise
 
     const clientStableId = client.reconnectionState.stableId
-    const clientPhysicalIdBefore = client.id
 
     // Track messages with their fromId
-    const messagesWithFromId: Array<{ from: string; physicalId: string }> = []
+    const messagesWithFromId: Array<{ from: string; stableId: string }> = []
 
     room.on('test-msg', (_data, fromId) => {
       messagesWithFromId.push({
         from: fromId,
-        physicalId: client.id, // Capture physical ID at time of message
+        stableId: client.id, // client.id now returns stable ID
       })
     })
 
@@ -863,8 +862,6 @@ describe('Basic Reconnection Flow', () => {
     // Wait for reconnection
     await Promise.all([peerReconnectedPromise, clientReconnectedPromise])
 
-    const clientPhysicalIdAfter = client.id
-
     // Send message after reconnection
     await client.send('test-msg', { value: 2 })
     await new Promise(resolve => setTimeout(resolve, 100))
@@ -874,8 +871,10 @@ describe('Basic Reconnection Flow', () => {
     expect(messagesWithFromId[0]?.from).toBe(clientStableId)
     expect(messagesWithFromId[1]?.from).toBe(clientStableId)
 
-    // But physical IDs should be different
-    expect(clientPhysicalIdBefore).not.toBe(clientPhysicalIdAfter)
+    // client.id should remain the same (stable ID)
+    expect(client.id).toBe(clientStableId)
+    expect(messagesWithFromId[0]?.stableId).toBe(clientStableId)
+    expect(messagesWithFromId[1]?.stableId).toBe(clientStableId)
   }, 30000)
 
   it('host appears in peers map with stable ID', async () => {
@@ -1082,4 +1081,80 @@ describe('Basic Reconnection Flow', () => {
     expect(messagesReceived[0]?.data).toEqual({ value: 'after host reconnect' })
     expect(messagesReceived[0]?.from).toBe(clientStableId)
   }, 30000)
+
+  it('getRecentSession tracks current room and role when persistAcrossRefresh is enabled', async () => {
+    // Initially, no session is tracked
+    expect(getRecentSession()).toBeNull()
+
+    // Create room with persistAcrossRefresh: true
+    const roomId1 = 'room-tracking-test-1'
+    const { room: room1 } = await createRoom(roomId1, {
+      ...TEST_CONFIG,
+      reconnection: {
+        persistAcrossRefresh: true,
+      },
+    })
+    rooms.push(room1)
+
+    // Should track the room and role
+    let session = getRecentSession()
+    expect(session).not.toBeNull()
+    expect(session?.roomId).toBe(roomId1)
+    expect(session?.role).toBe('host')
+
+    // Close the room
+    await room1.close()
+    rooms = rooms.filter(r => r !== room1)
+
+    // Should clear the tracking
+    expect(getRecentSession()).toBeNull()
+
+    // Create a new room for client to join
+    const roomId2 = 'room-tracking-test-2'
+    const { room: room2 } = await createRoom(roomId2, {
+      ...TEST_CONFIG,
+      reconnection: {
+        persistAcrossRefresh: false, // Host doesn't need persistence for this test
+      },
+    })
+    rooms.push(room2)
+
+    room2.onPeerJoin(() => {
+      // Just consume the event
+    })
+
+    // Join with persistAcrossRefresh: true
+    const client = await joinRoom(roomId2, {
+      ...TEST_CONFIG,
+      reconnection: {
+        persistAcrossRefresh: true,
+      },
+    })
+    clients.push(client)
+
+    // Should track the room and role as client
+    session = getRecentSession()
+    expect(session).not.toBeNull()
+    expect(session?.roomId).toBe(roomId2)
+    expect(session?.role).toBe('client')
+
+    // Client leaves
+    await client.leave()
+
+    // Should clear the tracking
+    expect(getRecentSession()).toBeNull()
+
+    // Test that persistAcrossRefresh: false doesn't track
+    const roomId3 = 'room-tracking-test-3'
+    const { room: room3 } = await createRoom(roomId3, {
+      ...TEST_CONFIG,
+      reconnection: {
+        persistAcrossRefresh: false,
+      },
+    })
+    rooms.push(room3)
+
+    // Should not track the room
+    expect(getRecentSession()).toBeNull()
+  }, 15000)
 })

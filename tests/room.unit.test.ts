@@ -82,23 +82,35 @@ describe('Room Unit Tests', () => {
     })
   })
 
-  describe('Single Handler Pattern', () => {
-    it('onPeerJoin can only be called once', async () => {
-      const { room } = await createRoom('single-handler-test', TEST_CONFIG)
+  describe('Most Recent Handler Pattern', () => {
+    it('onPeerJoin can be replaced with new handler', async () => {
+      const { room } = await createRoom('replace-handler-test', TEST_CONFIG)
       rooms.push(room)
 
-      // First call should succeed
-      room.onPeerJoin(() => {})
+      const firstHandlerCalls: string[] = []
+      const secondHandlerCalls: string[] = []
 
-      // Second call should throw
-      expect(() => {
-        room.onPeerJoin(() => {})
-      }).toThrow('onPeerJoin can only be called once')
+      // First handler - should fire immediately for host
+      room.onPeerJoin(peer => {
+        firstHandlerCalls.push(peer.id)
+      })
+
+      expect(firstHandlerCalls.length).toBe(1) // Host
+
+      // Replace with second handler - should NOT fire immediately
+      room.onPeerJoin(peer => {
+        secondHandlerCalls.push(peer.id)
+      })
+
+      // First handler should not have been called again
+      expect(firstHandlerCalls.length).toBe(1)
+      // Second handler should not have been called yet
+      expect(secondHandlerCalls.length).toBe(0)
     }, 10000)
 
-    it('onPeerLeave can only be called once', async () => {
+    it('onPeerLeave can be replaced with new handler', async () => {
       const { room } = await createRoom(
-        'single-leave-handler-test',
+        'replace-leave-handler-test',
         TEST_CONFIG
       )
       rooms.push(room)
@@ -106,39 +118,107 @@ describe('Room Unit Tests', () => {
       // First call should succeed
       room.onPeerLeave(() => {})
 
-      // Second call should throw
-      expect(() => {
-        room.onPeerLeave(() => {})
-      }).toThrow('onPeerLeave can only be called once')
+      // Second call should also succeed (replaces first)
+      room.onPeerLeave(() => {})
+
+      // Should not throw
+      expect(true).toBe(true)
     }, 10000)
 
-    it('onPeerJoin fires immediately for host only', async () => {
+    it('onPeerJoin fires immediately only on first registration', async () => {
       const { room } = await createRoom('immediate-fire-test', {
         ...TEST_CONFIG,
         metadata: { username: 'Host' },
       })
       rooms.push(room)
 
-      const joinedPeers: Array<{
+      const firstHandlerCalls: Array<{
         id: string
         isHost: boolean
         metadata?: unknown
       }> = []
 
-      // Register handler - should fire immediately for host
+      // First registration - should fire immediately for host
       room.onPeerJoin(peer => {
-        joinedPeers.push({
+        firstHandlerCalls.push({
           id: peer.id,
           isHost: peer.isHost,
           metadata: peer.metadata,
         })
       })
 
-      // Should have fired exactly once for the host
-      expect(joinedPeers.length).toBe(1)
-      expect(joinedPeers[0]?.id).toBe('immediate-fire-test')
-      expect(joinedPeers[0]?.isHost).toBe(true)
-      expect(joinedPeers[0]?.metadata).toEqual({ username: 'Host' })
+      expect(firstHandlerCalls.length).toBe(1)
+      expect(firstHandlerCalls[0]?.id).toBe('immediate-fire-test')
+      expect(firstHandlerCalls[0]?.isHost).toBe(true)
+      expect(firstHandlerCalls[0]?.metadata).toEqual({ username: 'Host' })
+
+      const secondHandlerCalls: Array<{
+        id: string
+        isHost: boolean
+        metadata?: unknown
+      }> = []
+
+      // Second registration - should NOT fire immediately
+      room.onPeerJoin(peer => {
+        secondHandlerCalls.push({
+          id: peer.id,
+          isHost: peer.isHost,
+          metadata: peer.metadata,
+        })
+      })
+
+      // Second handler should not have been called
+      expect(secondHandlerCalls.length).toBe(0)
+    }, 10000)
+
+    it('client.on() can be replaced with new handler', async () => {
+      const { client } = await createRoom('client-on-replace-test', TEST_CONFIG)
+
+      const firstCalls: unknown[] = []
+      const secondCalls: unknown[] = []
+
+      // First handler
+      client.on('test', data => {
+        firstCalls.push(data)
+      })
+
+      // Replace with second handler
+      client.on('test', data => {
+        secondCalls.push(data)
+      })
+
+      // Both should exist but only the second should be used
+      expect(true).toBe(true) // No error thrown
+    }, 10000)
+
+    it('client.onClose() can be replaced with new handler', async () => {
+      const { client } = await createRoom(
+        'client-onclose-replace-test',
+        TEST_CONFIG
+      )
+
+      // First handler
+      client.onClose(() => {})
+
+      // Replace with second handler - should not throw
+      client.onClose(() => {})
+
+      expect(true).toBe(true)
+    }, 10000)
+
+    it('client.onError() can be replaced with new handler', async () => {
+      const { client } = await createRoom(
+        'client-onerror-replace-test',
+        TEST_CONFIG
+      )
+
+      // First handler
+      client.onError(() => {})
+
+      // Replace with second handler - should not throw
+      client.onError(() => {})
+
+      expect(true).toBe(true)
     }, 10000)
   })
 

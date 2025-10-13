@@ -151,7 +151,10 @@ console.log('Host stable ID:', room.reconnectionState.stableId)
 console.log('Am I reconnecting?', client.reconnectionState.isReconnecting)
 console.log('Attempt number:', client.reconnectionState.attempt)
 console.log('My stable ID:', client.reconnectionState.stableId)
+console.log('My reconnection token:', client.reconnectionState.token)
 ```
+
+**Important:** The `client.reconnectionState.token` is the same as the stable ID and serves as the reconnection credential. Keep it secure and never expose it to other peers.
 
 ## Managing Stable IDs
 
@@ -164,6 +167,88 @@ room.clearReconnectionData()
 // Client
 client.clearReconnectionData()
 ```
+
+## Persisting Room ID Across Page Refreshes
+
+When `persistAcrossRefresh` is enabled, TinyRoom automatically tracks the current room ID and your role (host/client) in sessionStorage. This allows you to rejoin the room after a page refresh without storing the room ID yourself.
+
+### Smart Session Resumption with `joinOrCreateRoom`
+
+**Recommended approach:** Use `joinOrCreateRoom` with `persistAcrossRefresh: true` for automatic session resumption after page refreshes.
+
+```typescript
+import { joinOrCreateRoom } from 'tinyroom/reconnect'
+
+// First visit - creates or joins room
+const { room, client } = await joinOrCreateRoom('game-123', {
+  reconnection: { persistAcrossRefresh: true }
+})
+
+if (room) {
+  console.log('Created room - I am host')
+} else {
+  console.log('Joined existing room - I am client')
+}
+
+// After page refresh - SAME CODE automatically resumes previous role!
+// - If you were host: reclaims host role
+// - If you were client: rejoins as same client with stable ID
+// - Session mismatch or failure: falls back to normal join-or-create behavior
+```
+
+**How it works:**
+1. Checks sessionStorage for a recent session
+2. If session exists AND roomId matches the requested room → attempts to resume previous role
+3. If session resume fails OR no session exists → falls back to normal try-join-then-create behavior
+4. Only activates when `persistAcrossRefresh: true`
+
+**Safety features:**
+- Only resumes if the requested roomId matches the stored session
+- Silently falls back to normal behavior on any error
+- No breaking changes - pure enhancement
+
+### Manual Session Management with `getRecentSession()`
+
+For advanced use cases where you need explicit control, use `getRecentSession()` directly.
+
+**Returns:**
+```typescript
+{
+  roomId: string
+  role: 'host' | 'client'
+} | null
+```
+
+**Usage:**
+```typescript
+import { getRecentSession, createRoom, joinRoom } from 'tinyroom/reconnect'
+
+// On page load - check for recent session
+const session = getRecentSession()
+
+if (session.role === 'host') {
+    const { room, client } = await createRoom(session.roomId, {
+      reconnection: { persistAcrossRefresh: true }
+    })
+    console.log('Reclaimed host role after refresh!')
+} else if (session.role === 'client') {
+    const client = await joinRoom(session.roomId, {
+      reconnection: { persistAcrossRefresh: true }
+    })
+    console.log('Rejoined as client after refresh!')
+} else {
+  // No recent session - show UI to join/create
+  showJoinRoomUI()
+}
+```
+
+**Important:**
+- Only tracks rooms created/joined with `persistAcrossRefresh: true`
+- Automatically cleared when:
+  - Client calls `client.leave()`
+  - Host calls `room.close()`
+  - Reconnection fails after max retries
+- Uses sessionStorage (one room per browser tab)
 
 ## Host Controls for Testing
 
@@ -186,11 +271,7 @@ import { createRoom, joinRoom } from 'tinyroom/reconnect'
 
 // HOST
 const { room, client } = await createRoom('game-123', {
-  metadata: { username: 'Alice' },
-  reconnection: {
-    timeout: 30000,
-    healthCheckInterval: 10000,
-  }
+  metadata: { username: 'Alice' }
 })
 
 // Track disconnected players
@@ -222,11 +303,7 @@ room.onPeerLeave((peerId, reason) => {
 
 // CLIENT
 const client = await joinRoom('game-123', {
-  metadata: { username: 'Bob' },
-  reconnection: {
-    timeout: 30000,
-    maxRetries: 10,
-  }
+  metadata: { username: 'Bob' }
 })
 
 client.onReconnecting((attempt) => {
@@ -256,19 +333,31 @@ function onLogout() {
 }
 ```
 
-## Stable ID vs Physical ID
+## Stable IDs and Identity Security
 
-In reconnection mode:
+In reconnection mode, `client.id` returns the **stable ID** instead of the physical connection ID. This provides:
 
-- **Stable ID**: Persists across disconnections, stored in sessionStorage
-- **Physical ID**: Changes with each new WebRTC connection
+- **Persistent identity** across disconnections (stored in sessionStorage)
+- **Security through randomness** - stable IDs are generated using `crypto.randomUUID()`
+- **Reconnection authentication** - only clients with the correct stable ID can reconnect
 
-Host maintains the mapping. Developers always work with stable IDs.
+The stable ID serves dual purposes:
+1. **Public identifier** - Used for game logic, player lookups, and peer tracking
+2. **Reconnection credential** - Proves identity when reconnecting after disconnect
+
+**Security notes:**
+- Stable IDs are cryptographically random UUIDs (prefixed with "stable-")
+- Only the legitimate client knows their stable ID (stored in sessionStorage)
+- Physical connection IDs change on reconnection, but stable IDs remain constant
+- Never expose stable IDs to untrusted peers who shouldn't be able to impersonate
 
 ```typescript
-// Host's peers map uses stable IDs
+// client.id returns stable ID (consistent across reconnections)
+console.log('My ID:', client.id)  // "stable-a1b2c3d4-..."
+
+// Host's peers map uses stable IDs as keys
 for (const [stableId, peer] of room.peers) {
-  console.log('Stable ID:', stableId)
+  console.log('Stable ID:', stableId)  // "stable-x9y8z7..."
   console.log('Metadata:', peer.metadata)
 }
 ```

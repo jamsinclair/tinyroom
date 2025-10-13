@@ -72,6 +72,7 @@ export type ReconnectableClient = Client & {
     isReconnecting: boolean
     attempt: number
     stableId: string
+    token: string
   }
   clearReconnectionData(): void
 }
@@ -79,6 +80,7 @@ export type ReconnectableClient = Client & {
 type HostReconnectionState = {
   stableIdMap: Map<string, string>
   physicalToStableMap: Map<string, string>
+  tokenMap: Map<string, string>
   disconnectedPeers: Map<
     string,
     {
@@ -99,17 +101,24 @@ type ClientReconnectionState = {
 }
 
 function generateStableId(): string {
-  return `stable-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`
+  return `stable-${crypto.randomUUID()}`
 }
 
-function getStorageKey(roomId: string, suffix?: string): string {
-  const base = `tinyroom:reconnect:${roomId}`
-  return suffix ? `${base}:${suffix}` : base
+function generateReconnectionToken(): string {
+  return crypto.randomUUID()
 }
 
-function loadStableId(key: string): string | null {
+const STORAGE_KEYS = {
+  currentRoom: 'tinyroom:current',
+  stableId: (roomId: string) =>
+    `tinyroom:stableId:${roomId}:client`,
+  token: (roomId: string) =>
+    `tinyroom:token:${roomId}:client`,
+  hostState: (roomId: string) => `tinyroom:host-state:${roomId}`,
+} as const
+
+function getFromStorage(key: string): string | null {
   if (typeof sessionStorage === 'undefined') return null
-
   try {
     return sessionStorage.getItem(key)
   } catch {
@@ -117,24 +126,52 @@ function loadStableId(key: string): string | null {
   }
 }
 
-function saveStableId(key: string, id: string): void {
+function saveToStorage(key: string, value: string): void {
   if (typeof sessionStorage === 'undefined') return
-
   try {
-    sessionStorage.setItem(key, id)
+    sessionStorage.setItem(key, value)
   } catch {
     // sessionStorage not available or full
   }
 }
 
-function clearStableId(key: string): void {
+function removeFromStorage(key: string): void {
   if (typeof sessionStorage === 'undefined') return
-
   try {
     sessionStorage.removeItem(key)
   } catch {
     // Ignore errors
   }
+}
+
+function saveCurrentRoomId(roomId: string): void {
+  saveToStorage(STORAGE_KEYS.currentRoom, roomId)
+}
+
+function clearCurrentRoomId(): void {
+  removeFromStorage(STORAGE_KEYS.currentRoom)
+}
+
+export function getRecentSession(): {
+  roomId: string
+  role: 'host' | 'client'
+} | null {
+  const roomId = getFromStorage(STORAGE_KEYS.currentRoom)
+  if (!roomId) return null
+
+  // Check if host state exists to determine if this was a host
+  const hostState = loadHostState(roomId)
+  if (hostState) {
+    return { roomId, role: 'host' }
+  }
+
+  // Check if client stable ID exists
+  const clientStableId = getFromStorage(STORAGE_KEYS.stableId(roomId, 'client'))
+  if (clientStableId) {
+    return { roomId, role: 'client' }
+  }
+
+  return null
 }
 
 type HostStateSnapshot = {
@@ -145,23 +182,13 @@ type HostStateSnapshot = {
 }
 
 function saveHostState(roomId: string, state: HostStateSnapshot): void {
-  if (typeof sessionStorage === 'undefined') return
-
-  try {
-    const key = `tinyroom:host-state:${roomId}`
-    sessionStorage.setItem(key, JSON.stringify(state))
-  } catch {
-    // sessionStorage not available or full
-  }
+  saveToStorage(STORAGE_KEYS.hostState(roomId), JSON.stringify(state))
 }
 
 function loadHostState(roomId: string): HostStateSnapshot | null {
-  if (typeof sessionStorage === 'undefined') return null
-
+  const data = getFromStorage(STORAGE_KEYS.hostState(roomId))
+  if (!data) return null
   try {
-    const key = `tinyroom:host-state:${roomId}`
-    const data = sessionStorage.getItem(key)
-    if (!data) return null
     return JSON.parse(data) as HostStateSnapshot
   } catch {
     return null
@@ -169,14 +196,7 @@ function loadHostState(roomId: string): HostStateSnapshot | null {
 }
 
 function clearHostState(roomId: string): void {
-  if (typeof sessionStorage === 'undefined') return
-
-  try {
-    const key = `tinyroom:host-state:${roomId}`
-    sessionStorage.removeItem(key)
-  } catch {
-    // Ignore errors
-  }
+  removeFromStorage(STORAGE_KEYS.hostState(roomId))
 }
 
 function getOrCreateStableId(
@@ -188,31 +208,55 @@ function getOrCreateStableId(
     return generateStableId()
   }
 
-  const key = getStorageKey(roomId, suffix)
-  const existing = loadStableId(key)
+  const key = STORAGE_KEYS.stableId(roomId, suffix)
+  const existing = getFromStorage(key)
 
   if (existing) {
     return existing
   }
 
   const newId = generateStableId()
-  saveStableId(key, newId)
+  saveToStorage(key, newId)
   return newId
+}
+
+function getOrCreateToken(
+  roomId: string,
+  suffix: string,
+  persist: boolean
+): string {
+  if (!persist) {
+    return generateReconnectionToken()
+  }
+
+  const key = STORAGE_KEYS.token(roomId, suffix)
+  const existing = getFromStorage(key)
+
+  if (existing) {
+    return existing
+  }
+
+  const newToken = generateReconnectionToken()
+  saveToStorage(key, newToken)
+  return newToken
 }
 
 function createHostReconnectionState(
   hostStableId: string,
-  hostPhysicalId: string
+  hostPhysicalId: string,
+  hostToken: string
 ): HostReconnectionState {
   const state: HostReconnectionState = {
     stableIdMap: new Map(),
     physicalToStableMap: new Map(),
+    tokenMap: new Map(),
     disconnectedPeers: new Map(),
     intentionalLeaves: new Set(),
   }
 
   state.stableIdMap.set(hostStableId, hostPhysicalId)
   state.physicalToStableMap.set(hostPhysicalId, hostStableId)
+  state.tokenMap.set(hostStableId, hostToken)
 
   return state
 }
@@ -270,6 +314,7 @@ function wrapClient(
   options: RoomOptions,
   reconnectionOptions: Required<ReconnectionOptions>,
   stableId: string,
+  token: string,
   isHost: boolean,
   initialConnection: Connection | null
 ): ReconnectableClient {
@@ -390,7 +435,7 @@ function wrapClient(
       await new Promise(resolve => setTimeout(resolve, delay))
 
       try {
-        const metadata = { _stableId: stableId }
+        const metadata = { _stableId: stableId, _token: token }
 
         const result = await joinRoomInternal(roomId, {
           ...options,
@@ -420,6 +465,9 @@ function wrapClient(
     }
 
     state.isReconnecting = false
+
+    // Clear current room tracking on final reconnection failure
+    clearCurrentRoomId()
 
     if (reconnectionFailedHandler) {
       reconnectionFailedHandler()
@@ -460,7 +508,7 @@ function wrapClient(
 
   return {
     get id() {
-      return currentClient.id
+      return stableId
     },
     async send(
       event: string,
@@ -504,6 +552,15 @@ function wrapClient(
       await new Promise(resolve => setTimeout(resolve, 100))
 
       currentClient.leave()
+
+      // Clear current room tracking
+      clearCurrentRoomId()
+
+      // Clear client reconnection data for non-host clients
+      if (!isHost) {
+        removeFromStorage(STORAGE_KEYS.stableId(roomId, 'client'))
+        removeFromStorage(STORAGE_KEYS.token(roomId, 'client'))
+      }
     },
     onReconnecting(handler: (attempt: number) => void): void {
       reconnectingHandler = handler
@@ -524,10 +581,15 @@ function wrapClient(
       get stableId() {
         return stableId
       },
+      get token() {
+        return token
+      },
     },
     clearReconnectionData(): void {
-      const key = getStorageKey(roomId, 'client')
-      clearStableId(key)
+      if (!isHost) {
+        removeFromStorage(STORAGE_KEYS.stableId(roomId, 'client'))
+        removeFromStorage(STORAGE_KEYS.token(roomId, 'client'))
+      }
     },
   }
 }
@@ -539,9 +601,10 @@ function wrapHostRoom(
     Omit<ReconnectionOptions, 'healthCheckInterval'>
   > & { healthCheckInterval: number | null },
   stableId: string,
+  token: string,
   restoredState?: HostStateSnapshot
 ): ReconnectableHostRoom {
-  const state = createHostReconnectionState(stableId, initialRoom.id)
+  const state = createHostReconnectionState(stableId, initialRoom.id, token)
   const wrappedPeers = new Map<string, { id: string; metadata?: unknown }>()
   const peerHandles = new Map<string, { close: (reason?: string) => void }>()
 
@@ -659,14 +722,26 @@ function wrapHostRoom(
       return
     }
 
-    const metadata = peer.metadata as { _stableId?: string } | undefined
+    const metadata = peer.metadata as
+      | { _stableId?: string; _token?: string }
+      | undefined
     const providedStableId = metadata?._stableId
+    const providedToken = metadata?._token
     const peerStableId = providedStableId || generateStableId()
+    const peerToken = providedToken || generateReconnectionToken()
 
     // If peer provided a stableId, treat as potential reconnection attempt
     const isPotentialReconnection = !!providedStableId
 
     if (isPotentialReconnection) {
+      // Validate token if this is a reconnection attempt
+      const storedToken = state.tokenMap.get(peerStableId)
+      if (storedToken && storedToken !== providedToken) {
+        // Token mismatch - reject the connection
+        peer.close()
+        return
+      }
+
       const disconnectedPeer = state.disconnectedPeers.get(peerStableId)
       if (disconnectedPeer) {
         // Normal reconnection after temporary disconnect
@@ -708,6 +783,9 @@ function wrapHostRoom(
         return
       }
     }
+
+    // Store the token for new peers
+    state.tokenMap.set(peerStableId, peerToken)
 
     updatePeerMapping(state, peerStableId, peer.id)
     wrappedPeers.set(peerStableId, {
@@ -934,6 +1012,9 @@ function wrapHostRoom(
       if (!options?.preserveHostState) {
         clearHostState(roomId)
       }
+
+      // Clear current room tracking
+      clearCurrentRoomId()
     },
     reconnectionState: {
       get stableId() {
@@ -941,8 +1022,6 @@ function wrapHostRoom(
       },
     },
     clearReconnectionData(): void {
-      const key = getStorageKey(roomId, 'host')
-      clearStableId(key)
       clearHostState(roomId)
     },
   }
@@ -957,20 +1036,16 @@ export async function createRoom(
     ...options?.reconnection,
   }
 
-  const hostStableId = getOrCreateStableId(
-    roomId,
-    'host',
-    reconnectionOptions.persistAcrossRefresh
-  )
+  const restoredState = reconnectionOptions.persistAcrossRefresh
+    ? loadHostState(roomId)
+    : null
 
-  // Attempt to load previous host state for reconnection
-  const restoredState = loadHostState(roomId)
+  const hostStableId = restoredState?.hostStableId || generateStableId()
+  const hostToken = generateReconnectionToken()
 
-  // Validate restored state matches current attempt
-  let validRestoredState: HostStateSnapshot | undefined
-  if (restoredState && restoredState.hostStableId === hostStableId) {
-    validRestoredState = restoredState
-  }
+  const validRestoredState = restoredState?.hostStableId === hostStableId
+    ? restoredState
+    : undefined
 
   try {
     const { room: baseRoom, client: baseClient } = await createBaseRoom(
@@ -984,6 +1059,7 @@ export async function createRoom(
       roomId,
       reconnectionOptions,
       hostStableId,
+      hostToken,
       validRestoredState
     )
     const client = wrapClient(
@@ -992,9 +1068,24 @@ export async function createRoom(
       options || {},
       reconnectionOptions,
       hostStableId,
+      hostToken,
       true,
       null
     )
+
+    if (reconnectionOptions.persistAcrossRefresh) {
+      saveCurrentRoomId(roomId)
+
+      // Save initial host state so getRecentSession can detect the host role
+      if (!validRestoredState) {
+        saveHostState(roomId, {
+          roomId,
+          hostStableId,
+          peerStableIds: [],
+          peerMetadata: {},
+        })
+      }
+    }
 
     return { room, client }
   } catch (error) {
@@ -1023,9 +1114,16 @@ export async function joinRoom(
     reconnectionOptions.persistAcrossRefresh
   )
 
+  const clientToken = getOrCreateToken(
+    roomId,
+    'client',
+    reconnectionOptions.persistAcrossRefresh
+  )
+
   const metadata = {
     ...(options?.metadata as object),
     _stableId: clientStableId,
+    _token: clientToken,
   }
   const { client: baseClient, connection } = await joinRoomInternal(roomId, {
     ...options,
@@ -1038,9 +1136,14 @@ export async function joinRoom(
     options || {},
     reconnectionOptions,
     clientStableId,
+    clientToken,
     false,
     connection
   )
+
+  if (reconnectionOptions.persistAcrossRefresh) {
+    saveCurrentRoomId(roomId)
+  }
 
   return client
 }
@@ -1049,6 +1152,31 @@ export async function joinOrCreateRoom(
   roomId: string,
   options?: RoomOptions & { reconnection?: ReconnectionOptions }
 ): Promise<{ room?: ReconnectableHostRoom; client: ReconnectableClient }> {
+  const reconnectionOptions = {
+    ...DEFAULT_RECONNECTION_OPTIONS,
+    ...options?.reconnection,
+  }
+
+  if (reconnectionOptions.persistAcrossRefresh) {
+    const session = getRecentSession()
+
+    if (session?.roomId === roomId) {
+      try {
+        if (session.role === 'host') {
+          return await createRoom(roomId, options)
+        }
+
+        const client = await joinRoom(roomId, {
+          ...options,
+          connectionTimeout: 1000,
+        })
+        return { client }
+      } catch {
+        // Session resume failed - fall through to normal behavior
+      }
+    }
+  }
+
   try {
     const client = await joinRoom(roomId, {
       ...options,
@@ -1056,6 +1184,13 @@ export async function joinOrCreateRoom(
     })
     return { client }
   } catch {
+    // Join failed - room doesn't exist
+    // Clear any client keys that were saved during the failed join attempt
+    if (reconnectionOptions.persistAcrossRefresh) {
+      removeFromStorage(STORAGE_KEYS.stableId(roomId, 'client'))
+      removeFromStorage(STORAGE_KEYS.token(roomId, 'client'))
+    }
+
     const result = await createRoom(roomId, options)
     return result
   }
