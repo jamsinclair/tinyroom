@@ -1,69 +1,58 @@
 {
   "name": "tinyroom",
   "version": "0.1.0",
-  "description": "A minimalistic room/lobby system for multiplayer applications. Built on TinyPeer with automatic reconnection support.",
+  "description": "Tiny multiplayer rooms for the browser, where one player's tab is the server",
+  "keywords": [
+    "client-server",
+    "game",
+    "lobby",
+    "multiplayer",
+    "p2p",
+    "realtime",
+    "room",
+    "state-sync",
+    "tinypeer",
+    "webrtc"
+  ],
+  "license": "MIT",
   "author": "Jamie Sinclair <jamsinclair+npm@gmail.com> (https://jamie.tokyo)",
   "repository": "github:jamsinclair/tinyroom",
-  "license": "MIT",
-  "keywords": [
-    "multiplayer",
-    "room",
-    "lobby",
-    "game-server",
-    "webrtc",
-    "peer-to-peer",
-    "p2p",
-    "reconnection",
-    "tinypeer",
-    "real-time",
-    "collaborative",
-    "host-client",
-    "game-networking"
-  ],
-  "type": "module",
-  "main": "./dist/room.js",
-  "module": "./dist/room.js",
-  "types": "./dist/room.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/room.d.ts",
-      "import": "./dist/room.js"
-    },
-    "./reconnect": {
-      "types": "./dist/reconnect.d.ts",
-      "import": "./dist/reconnect.js"
-    }
-  },
   "files": [
     "dist"
   ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": "./dist/index.js",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && node scripts/bundle-size.js",
-    "examples": "vite examples",
-    "test": "vitest --browser chromium",
-    "test:unit": "vitest --project unit",
-    "test:chromium": "vitest --project integration --browser chromium",
-    "test:firefox": "vitest --project integration --browser firefox",
-    "test:coverage": "vitest --coverage --browser chromium",
-    "check": "prettier --check src tests examples && npm run typecheck",
-    "format": "prettier --write src tests examples",
-    "typecheck": "tsc --noEmit && tsc --noEmit --project tests/tsconfig.json"
+    "build": "tsdown",
+    "examples": "pnpm build && node scripts/examples.ts",
+    "format": "oxfmt --check .",
+    "format:write": "oxfmt .",
+    "lint": "oxlint --type-aware --type-check .",
+    "size": "node scripts/size.ts",
+    "test": "pnpm test:unit && pnpm test:e2e",
+    "test:e2e": "playwright test",
+    "test:unit": "node --test --test-force-exit 'test/unit/*.test.ts'",
+    "typecheck": "tsc && tsc -p test",
+    "verify": "pnpm format && pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm size"
   },
   "dependencies": {
-    "tinypeer": "^0.1.0"
+    "tinypeer": "link:../tinypeer"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@vitejs/plugin-basic-ssl": "^2.1.0",
-    "@vitest/browser": "^3.2.4",
-    "@vitest/coverage-v8": "^3.2.4",
-    "@vitest/ui": "^3.2.4",
-    "peer": "^1.0.2",
-    "playwright": "^1.55.1",
-    "prettier": "^3.0.0",
-    "typescript": "^5.0.0",
-    "vite": "^7.0.0",
-    "vitest": "^3.0.0"
-  }
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "peer": "1.0.2",
+    "tsdown": "0.23.11",
+    "typescript": "7.1.2",
+    "werift": "0.29.4"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

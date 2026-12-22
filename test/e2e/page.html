@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>tinyroom tests</title>
+    <script type="importmap">
+      {"imports": {"tinypeer": "/node_modules/tinypeer/dist/index.js"}}
+    </script>
+    <script type="module">
+      import * as tinyroom from '/dist/index.js'
+      import {game} from '/test/e2e/game.js'
+
+      window.context = {...tinyroom, game}
+    </script>
+  </head>
+</html>
