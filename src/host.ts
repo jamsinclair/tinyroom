@@ -41,7 +41,10 @@ type Seat = {
   /** False until they have received the state that patches apply to. */
   isReady: boolean
   tracker: Tracker
+  /** The last one measured. */
   ping: number
+  /** When each ping without an answer was sent, oldest first. */
+  pingsSentAt: number[]
   missedPings: number
   expiry?: ReturnType<typeof setTimeout>
 }
@@ -177,6 +180,7 @@ export const startHost = (
   const disconnect = (seat: Seat): void => {
     seat.link = undefined
     seat.isConnected = seat.isReady = false
+    seat.pingsSentAt = []
   }
 
   const remove = (seat: Seat): void => {
@@ -223,6 +227,7 @@ export const startHost = (
       isReady: false,
       tracker: view ? createTracker() : sharedTracker,
       ping: 0,
+      pingsSentAt: [],
       missedPings: 0,
       player: {
         id: playerId,
@@ -231,7 +236,11 @@ export const startHost = (
           return seat.isConnected
         },
         get ping() {
-          return seat.ping
+          const [oldest] = seat.pingsSentAt
+          // An answer that is still on its way took at least this long.
+          return oldest === undefined
+            ? seat.ping
+            : Math.max(seat.ping, Math.round(performance.now() - oldest))
         },
         send: (type, data) => enqueue([seat], type, data),
         kick: (reason = 'Removed by the host') => {
@@ -306,6 +315,7 @@ export const startHost = (
 
     seat.isConnected = true
     seat.isReady = false
+    seat.pingsSentAt = []
     seat.missedPings = 0
 
     const fail = (): void => player.kick('Something went wrong')
@@ -380,7 +390,8 @@ export const startHost = (
       }
 
       if (seat.missedPings++ < maxMissedPings) {
-        post(link, [kinds.ping, seat.ping])
+        post(link, [kinds.ping, seat.player.ping])
+        seat.pingsSentAt.push(performance.now())
       } else {
         drop(seat)
         link.close()
@@ -468,7 +479,12 @@ export const startHost = (
           if (kind === kinds.message) {
             handleMessage(seat, rest[0], rest[1])
           } else if (kind === kinds.ping) {
-            seat.ping = Math.round(performance.now() - lastPingAt)
+            // Links keep the order, so this answers the oldest one.
+            const sentAt = seat.pingsSentAt.shift()
+
+            if (sentAt !== undefined) {
+              seat.ping = Math.round(performance.now() - sentAt)
+            }
           } else if (kind === kinds.bye) {
             leave(seat)
             link.close()
