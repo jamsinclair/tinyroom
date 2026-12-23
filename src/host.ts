@@ -1,3 +1,4 @@
+import type {JsonValue} from 'tinypeer'
 import type {HostRoom, Player, RoomDefinition} from './definition.ts'
 import type {RoomErrorCode} from './error.ts'
 import {
@@ -10,13 +11,15 @@ import {
   postMessage,
   type Link
 } from './link.ts'
-import {createTracker, type Patch, type Tracker} from './patch.ts'
+import {createTracker, type Tracker} from './patch.ts'
 import {createToken} from './session.ts'
 import {startTicker} from './ticker.ts'
 
 const helloTimeoutMs = 10_000
 /** After a longer delay, such as a sleeping laptop, the game just resumes. */
 const maxCatchUpMs = 250
+/** Players who are further behind than this get no updates until they catch up. */
+const maxBehindMs = 500
 /** Timers with a longer delay than this run right away. */
 const maxTimeoutMs = 2 ** 31 - 1
 
@@ -41,6 +44,10 @@ type Seat = {
   /** False until they have received the state that patches apply to. */
   isReady: boolean
   tracker: Tracker
+  /** The state as of the last patch sent to them. */
+  sentState: JsonValue
+  /** How many patches they have not confirmed yet. */
+  unconfirmed: number
   /** The last one measured. */
   ping: number
   /** When each ping without an answer was sent, oldest first. */
@@ -90,26 +97,44 @@ export const startHost = (
   let outbox: {recipients: Seat[]; type: string; data: unknown}[] = []
 
   /** If this fails, the tracker keeps what it had. */
-  const track = (tracker: Tracker, player?: Player): Patch | undefined => {
+  const track = (tracker: Tracker, player?: Player): void => {
     try {
-      return tracker.update(
-        view && player ? view(room.state, player) : room.state
-      )
+      tracker.update(view && player ? view(room.state, player) : room.state)
     } catch (error) {
       console.error(error)
-      return undefined
     }
   }
 
-  /** Brings everyone up to date with the state. */
-  const sync = (): void => {
-    const ready = [...seats.values()].filter(seat => seat.isReady)
-    const sharedPatch = view ? undefined : track(sharedTracker)
+  const maxUnconfirmed = Math.ceil((sendRate * maxBehindMs) / 1000)
 
-    for (const {tracker, player, link} of ready) {
-      const patch = view ? track(tracker, player) : sharedPatch
+  /**
+   * Brings everyone up to date with the state. Whoever can't keep up is skipped,
+   * and gets all of the changes at once later. Otherwise, old updates would pile
+   * up in front of new ones. Messages can't wait, so their recipients need it now.
+   */
+  const sync = (recipients?: Set<Seat>): void => {
+    const ready = [...seats.values()].filter(seat => seat.isReady)
+
+    if (!view) {
+      track(sharedTracker)
+    }
+
+    for (const seat of ready) {
+      const {tracker, player, link} = seat
+
+      if (seat.unconfirmed >= maxUnconfirmed && !recipients?.has(seat)) {
+        continue
+      }
+
+      if (view) {
+        track(tracker, player)
+      }
+
+      const patch = tracker.getPatch(seat.sentState)
+      seat.sentState = tracker.value!
 
       if (patch !== undefined) {
+        seat.unconfirmed++
         post(link!, [kinds.patch, patch])
       }
     }
@@ -124,7 +149,7 @@ export const startHost = (
 
     const sending = outbox
     outbox = []
-    sync()
+    sync(new Set(sending.flatMap(({recipients}) => recipients)))
 
     for (const {recipients, type, data} of sending) {
       for (const {isReady, link} of recipients) {
@@ -145,7 +170,7 @@ export const startHost = (
       return
     }
 
-    sync()
+    sync(new Set([seat]))
 
     for (const {type, data} of theirs) {
       postMessage(link!, type, data)
@@ -226,6 +251,8 @@ export const startHost = (
       hasJoined,
       isReady: false,
       tracker: view ? createTracker() : sharedTracker,
+      sentState: null,
+      unconfirmed: 0,
       ping: 0,
       pingsSentAt: [],
       missedPings: 0,
@@ -361,7 +388,9 @@ export const startHost = (
       return undefined
     }
 
-    post(link, [kinds.hello, player.id, seat.tracker.value])
+    seat.sentState = seat.tracker.value
+    seat.unconfirmed = 0
+    post(link, [kinds.hello, player.id, seat.sentState])
     seat.isReady = true
     return seat
   }
@@ -478,6 +507,8 @@ export const startHost = (
 
           if (kind === kinds.message) {
             handleMessage(seat, rest[0], rest[1])
+          } else if (kind === kinds.ack) {
+            seat.unconfirmed = Math.max(0, seat.unconfirmed - 1)
           } else if (kind === kinds.ping) {
             // Links keep the order, so this answers the oldest one.
             const sentAt = seat.pingsSentAt.shift()

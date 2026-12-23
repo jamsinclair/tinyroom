@@ -80,10 +80,21 @@ test('keeps what did not change', () => {
 test('tracks changes to the same object', () => {
   const tracker = createTracker()
   const state: Record<string, unknown> = {a: 1}
-  assert.deepEqual(tracker.update(state), [{a: 1}])
-  assert.equal(tracker.update(state), undefined)
+  tracker.update(state)
+  const first = tracker.value!
+  assert.deepEqual(first, {a: 1})
+  assert.deepEqual(tracker.getPatch(null), [{a: 1}])
+  assert.equal(tracker.getPatch(first), undefined)
+  tracker.update(state)
+  assert.equal(tracker.value, first)
   state['a'] = 2
   state['b'] = undefined
-  assert.deepEqual(tracker.update(state), {a: [2]})
-  assert.deepEqual(tracker.value, {a: 2})
+  tracker.update(state)
+  const second = tracker.value!
+  assert.deepEqual(tracker.getPatch(first), {a: [2]})
+  state['c'] = 3
+  tracker.update(state)
+  assert.deepEqual(tracker.getPatch(first), {a: [2], c: [3]})
+  assert.deepEqual(tracker.getPatch(second), {c: [3]})
+  assert.deepEqual(first, {a: 1})
 })

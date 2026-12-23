@@ -14,7 +14,9 @@ export const kinds = {
   /** Host: the player's ping. The client answers with an empty one. */
   ping: 3,
   /** Host: patch. */
-  patch: 4
+  patch: 4,
+  /** Client: nothing. Confirms a patch. */
+  ack: 5
 } as const
 
 export const pingIntervalMs = 2000

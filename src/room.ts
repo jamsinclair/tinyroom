@@ -242,6 +242,7 @@ export const enterRoom = async ({
           resolve()
           setState(diff(state, second!))
         } else if (kind === kinds.patch) {
+          post(newLink, [kinds.ack])
           setState(first as Patch)
         } else if (kind === kinds.message) {
           events.get(first as string)?.call(second)

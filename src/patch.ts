@@ -92,13 +92,16 @@ export const applyPatch = (value: JsonValue, patch: Patch): JsonValue => {
 export type Tracker = {
   /** The last tracked value, as JSON. Undefined before the first update. */
   readonly value: JsonValue | undefined
-  /** Returns what changed since the last time, if anything did. */
-  update: (value: unknown) => Patch | undefined
+  update: (value: unknown) => void
+  /** What changed since an earlier value, if anything did. */
+  getPatch: (from: JsonValue) => Patch | undefined
 }
 
 export const createTracker = (): Tracker => {
   let json: string | undefined
   let value: JsonValue | undefined
+  // Most players are equally far, so they can share the work.
+  const patches = new Map<JsonValue, Patch | undefined>()
 
   return {
     get value() {
@@ -108,14 +111,20 @@ export const createTracker = (): Tracker => {
     update: current => {
       const newJson = JSON.stringify(current) ?? 'null'
 
-      if (newJson === json) {
-        return undefined
+      if (newJson !== json) {
+        json = newJson
+        // A new value each time, so that earlier ones stay as they were.
+        value = JSON.parse(json) as JsonValue
+        patches.clear()
+      }
+    },
+
+    getPatch: from => {
+      if (!patches.has(from)) {
+        patches.set(from, diff(from, value!))
       }
 
-      const previous = value ?? null
-      json = newJson
-      value = JSON.parse(json) as JsonValue
-      return diff(previous, value)
+      return patches.get(from)
     }
   }
 }
