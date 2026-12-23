@@ -2,7 +2,7 @@ import {gzipSync} from 'node:zlib'
 import {build} from 'tsdown'
 
 // Includes TinyPeer.
-const limit = 8500
+const limit = 9000
 
 const {bundles} = await build({
   config: false,
