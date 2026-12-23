@@ -330,7 +330,7 @@ test('frees the room ID when the state cannot be created', async ({
       }
 
       try {
-        await createRoom({...game, state}, {id: 'room', server})
+        await createRoom({...game, state}, {id: 'room', data: 'Ann', server})
         return undefined
       } catch (error) {
         return (error as Error).message
@@ -375,7 +375,10 @@ test('can try again when the server is unreachable', async ({
   expect(
     await host.run(async ({game, joinRoom}) => {
       try {
-        await joinRoom(game, 'room', {server: 'http://127.0.0.1:1'})
+        await joinRoom(game, 'room', {
+          data: 'Ann',
+          server: 'http://127.0.0.1:1'
+        })
         return undefined
       } catch (error) {
         return (error as {code: string}).code
@@ -537,7 +540,12 @@ test('resumes a Node host from its own storage', async ({
     .joinRoom(game, 'room', {...options, data: 'Node', storage})
     .catch(error => {
       if ((error as {code?: string}).code === 'not-found') {
-        return library.createRoom(game, {...options, id: 'room', storage})
+        return library.createRoom(game, {
+          ...options,
+          id: 'room',
+          data: 'Node',
+          storage
+        })
       }
 
       throw error

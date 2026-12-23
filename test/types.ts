@@ -58,9 +58,28 @@ export const check = async (): Promise<void> => {
   const other = await joinRoom(plain, 'id')
   other.state.count.toFixed()
 
-  const resumed = await joinRoom(game, 'id', {storage: localStorage})
-  resumed.state.round.toFixed()
+  // @ts-expect-error Join data is missing
+  await joinRoom(game, 'id')
+  // @ts-expect-error Join data is missing
+  await joinRoom(game, 'id', {storage: localStorage})
+  // @ts-expect-error Join data is missing
+  await createRoom(game)
+  // @ts-expect-error Join data is missing
+  await createRoom(game, {id: 'id'})
+  await createRoom(game, {id: 'id', data: {name: 'Ann'}})
   await createRoom(plain, {storage: null})
+
+  const lenient = defineRoom({
+    name: 'lenient',
+    state: () => ({name: ''}),
+    onJoin(room, _player, data: {name: string} | undefined) {
+      room.state.name = data?.name ?? 'Anonymous'
+    }
+  })
+  await joinRoom(lenient, 'id')
+  await joinRoom(lenient, 'id', {data: {name: 'Ann'}})
+  // @ts-expect-error Wrong join data
+  await joinRoom(lenient, 'id', {data: {name: 1}})
 
   const named: RoomOf<typeof game> = room
   const back: typeof room = named

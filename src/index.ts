@@ -34,15 +34,26 @@ export type ConnectionOptions = Omit<PeerOptions, 'id'> & {
   storage?: RoomStorage | null | undefined
 }
 
-export type JoinOptions<JoinData = unknown> = ConnectionOptions & {
-  /** Any JSON value, for the host's onJoin. */
-  data?: JoinData
-}
+/** Data is only optional if onJoin can do without. */
+export type JoinOptions<JoinData = unknown> = ConnectionOptions &
+  (undefined extends JoinData
+    ? {
+        /** Any JSON value, for the host's onJoin. */
+        data?: JoinData
+      }
+    : {
+        /** For the host's onJoin. Also needed to return, as our place may be gone. */
+        data: JoinData
+      })
 
 export type CreateOptions<JoinData = unknown> = JoinOptions<JoinData> & {
   /** Default: a random five-character code. */
   id?: string
 }
+
+type OptionsArgs<JoinData, Options> = undefined extends JoinData
+  ? [options?: Options]
+  : [options: Options]
 
 const wait = (ms: number): Promise<void> =>
   new Promise(resolve => {
@@ -168,13 +179,14 @@ const visitRoom = async (entry: Entry): Promise<Room> => {
 /** Creates a new room and joins it. Rejects if there already is one with this ID. */
 export const createRoom = async <State, View, Messages, Events, JoinData>(
   definition: RoomDefinition<State, View, Messages, Events, JoinData>,
-  {
+  ...[options]: OptionsArgs<JoinData, CreateOptions<JoinData>>
+): Promise<Room<View, Messages, Events>> => {
+  const {
     id = createCode(),
     data,
     storage,
     ...peerOptions
-  }: CreateOptions<JoinData> = {}
-): Promise<Room<View, Messages, Events>> => {
+  }: CreateOptions = options ?? {}
   const {name} = definition
   const store = openSessionStore(name, storage)
   const room = await hostRoom(definition as unknown as AnyDefinition, {
@@ -194,8 +206,9 @@ export const createRoom = async <State, View, Messages, Events, JoinData>(
 export const joinRoom = async <State, View, Messages, Events, JoinData>(
   definition: RoomDefinition<State, View, Messages, Events, JoinData>,
   id: string,
-  {data, storage, ...peerOptions}: JoinOptions<JoinData> = {}
+  ...[options]: OptionsArgs<JoinData, JoinOptions<JoinData>>
 ): Promise<Room<View, Messages, Events>> => {
+  const {data, storage, ...peerOptions}: JoinOptions = options ?? {}
   const {name} = definition
   const store = openSessionStore(name, storage)
   const saved = store.take(id)

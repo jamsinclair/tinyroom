@@ -95,9 +95,10 @@ To have a room with a fixed ID, where the first to arrive becomes the host, try
 to join it first:
 
 ```ts
-const room = await joinRoom(game, 'lobby').catch(error => {
+const data = {name: 'Alice'}
+const room = await joinRoom(game, 'lobby', {data}).catch(error => {
   if (error.code === 'not-found') {
-    return createRoom(game, {id: 'lobby'})
+    return createRoom(game, {id: 'lobby', data})
   }
   throw error
 })
@@ -117,9 +118,9 @@ The host may be refreshing too, so returning players keep trying for up to 10
 seconds. After that `joinRoom()` rejects, but your place is not forgotten, so
 calling it again may work. Hosts may get `taken` if the ID is still in use.
 
-If your place was given away, you join as a new player. So do those who left,
-were kicked, or were in a room that the host closed. `createRoom()` always makes
-a new room.
+If your place was given away, you join as a new player, so always pass the
+`data` that `onJoin` needs. The same goes for those who left, were kicked, or
+were in a room that the host closed. `createRoom()` always makes a new room.
 
 What this needs is kept in `sessionStorage`, saved when the page is hidden or
 closed, as phones may discard background tabs. Pass your own `storage` to keep
@@ -409,7 +410,8 @@ createRoom(definition, options?): Promise<Room>
 joinRoom(definition, id, options?): Promise<Room>
 ```
 
-- `data` - Any JSON value, for `onJoin`
+- `data` - Any JSON value, for `onJoin`. Required if its type there is, unless
+  that includes `undefined`
 - `id` - For `createRoom()`, the ID to use
 - `storage` - Where to keep what brings you back after a refresh. Default:
   `sessionStorage`, or `null` in Node
