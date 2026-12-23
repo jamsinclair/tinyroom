@@ -308,23 +308,20 @@ export const startHost = (
     seat.isReady = false
     seat.missedPings = 0
 
-    /** Unlike when they are refused, onLeave has to clean up. */
-    const fail = (): void => {
-      seat.hasJoined = true
-      player.kick('Something went wrong')
-    }
+    const fail = (): void => player.kick('Something went wrong')
 
     if (isNew) {
-      void run(async () => {
+      void (async () => {
         try {
           // It could be async, even if it should not be.
           const result: unknown = definition.onJoin?.(room, player, data)
           await result
         } catch (error) {
+          // Logged first, as onLeave could fail because of it.
+          console.error(error)
           fail()
-          throw error
         }
-      })
+      })()
     } else if (!wasConnected) {
       void run(() => definition.onConnectionChange?.(room, player))
     }

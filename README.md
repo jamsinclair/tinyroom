@@ -277,7 +277,8 @@ onJoin(room, player, data: {password: string}) {
 ```
 
 Do this before you change the state. `onLeave` does not run for players who were
-never in, so nothing would clean up after them.
+never in, so nothing would clean up after them. The same goes for when `onJoin`
+throws, which refuses them too.
 
 ### Game loops
 

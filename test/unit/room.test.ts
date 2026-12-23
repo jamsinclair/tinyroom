@@ -460,20 +460,17 @@ test('survives mistakes and bad messages', async context => {
   assert.equal(errors.mock.callCount(), 2)
 })
 
-test('leaves no trace of players when onJoin fails', async context => {
-  silenceErrors(context)
+test('refuses players when onJoin fails, without onLeave', async context => {
+  const errors = silenceErrors(context)
   const {join, host, log} = setUp(context, {
-    onJoin: (room, player, data) => {
-      room.state.names[player.id] = String(data)
+    onJoin: () => {
       throw new Error('onJoin')
     }
   })
   await assert.rejects(join('Eve'), {code: 'kicked'})
-  assert.deepEqual(log, ['leave Eve'])
-  assert.deepEqual(host.getSnapshot(), {
-    state: {names: {}, count: 0},
-    seats: []
-  })
+  assert.deepEqual(log, [])
+  assert.deepEqual(host.getSnapshot().seats, [])
+  assert.equal(errors.mock.callCount(), 1)
 })
 
 test('removes players when an async onJoin fails', async context => {
@@ -483,6 +480,10 @@ test('removes players when an async onJoin fails', async context => {
       room.state.names[player.id] = String(data)
       await wait(20)
       throw new Error('onJoin')
+    },
+    onLeave: (room, player) => {
+      log.push(`leave ${room.state.names[player.id]}`)
+      throw new Error('onLeave')
     }
   })
   const {statuses} = await join('Eve')
@@ -490,7 +491,10 @@ test('removes players when an async onJoin fails', async context => {
   assert.deepEqual(statuses, ['closed kicked'])
   assert.deepEqual(log, ['leave Eve'])
   assert.deepEqual(host.getSnapshot().seats, [])
-  assert.equal(errors.mock.callCount(), 1)
+  assert.deepEqual(
+    errors.mock.calls.map(({arguments: [error]}) => (error as Error).message),
+    ['onJoin', 'onLeave']
+  )
 })
 
 /** Fails for whoever is named in the secret. */
