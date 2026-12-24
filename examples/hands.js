@@ -2,6 +2,7 @@ import {defineRoom} from '../dist/index.js'
 import {connect} from './connect.js'
 
 const beats = {rock: 'scissors', paper: 'rock', scissors: 'paper'}
+const emojis = {rock: '✊', paper: '✋', scissors: '✌️'}
 
 const hands = defineRoom({
   name: 'tinyroom-hands',
@@ -15,6 +16,7 @@ const hands = defineRoom({
   onLeave(room, player) {
     delete room.state.scores[player.id]
     room.state.choices = {}
+    room.state.lastRound = null
   },
 
   // Players learn that the other has chosen, but not what.
@@ -52,21 +54,33 @@ const hands = defineRoom({
 })
 
 const room = await connect(hands)
+const inviteEl = document.querySelector('#invite')
 const resultEl = document.querySelector('#result')
 const scoreEl = document.querySelector('#score')
+
+const outcome = (mine, theirs) => {
+  if (mine === theirs) {
+    return 'It’s a draw'
+  }
+
+  return beats[mine] === theirs ? 'You win!' : 'You lose'
+}
 
 const show = ({scores, lastRound, myChoice, waitingFor}) => {
   const me = room.playerId
   const them = Object.keys(scores).find(id => id !== me)
+  inviteEl.hidden = Boolean(them)
 
   if (!them) {
     resultEl.textContent = 'Waiting for someone to play against'
   } else if (myChoice) {
-    resultEl.textContent = `You chose ${myChoice}. Waiting for them`
+    resultEl.textContent = `You chose ${emojis[myChoice]}. Waiting for them`
   } else if (!waitingFor.includes(them)) {
     resultEl.textContent = 'They have chosen. Your turn'
   } else if (lastRound) {
-    resultEl.textContent = `You: ${lastRound[me]}, them: ${lastRound[them]}. Again?`
+    const mine = lastRound[me]
+    const theirs = lastRound[them]
+    resultEl.textContent = `You ${emojis[mine]} – ${emojis[theirs]} Them. ${outcome(mine, theirs)}`
   } else {
     resultEl.textContent = 'Choose one'
   }
@@ -77,6 +91,13 @@ const show = ({scores, lastRound, myChoice, waitingFor}) => {
 show(room.state)
 room.onChange(show)
 
-for (const button of document.querySelectorAll('button')) {
+for (const button of document.querySelectorAll('.choices button')) {
   button.addEventListener('click', () => room.send('choose', button.value))
 }
+
+const copyEl = document.querySelector('#copy')
+copyEl.addEventListener('click', async () => {
+  await navigator.clipboard.writeText(location.href)
+  copyEl.textContent = 'Copied!'
+  setTimeout(() => (copyEl.textContent = 'Copy game link'), 2000)
+})

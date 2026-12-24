@@ -27,3 +27,18 @@ button {
   display: flex;
   gap: 0.5rem;
 }
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: LinkText;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+#result {
+  margin: 1.5rem 0 1rem;
+  font-size: 1.5rem;
+}
