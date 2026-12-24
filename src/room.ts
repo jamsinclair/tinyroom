@@ -1,596 +1,368 @@
-import { createDataPeer } from 'tinypeer'
-import type { DataPeer } from 'tinypeer'
-import type { PeerOptions, Connection } from 'tinypeer'
+import type {JsonValue} from 'tinypeer'
+import type {MessageArgs, RoomDefinition} from './definition.ts'
+import {hasCode, RoomError, toRoomError, type RoomErrorCode} from './error.ts'
+import {
+  checkSize,
+  isBinary,
+  kinds,
+  maxMissedPings,
+  pingIntervalMs,
+  post,
+  postMessage,
+  type Link
+} from './link.ts'
+import {applyPatch, diff, type Patch} from './patch.ts'
 
-// Basic peer information
-type Peer = {
-  id: string
-  metadata?: unknown
-}
+const minRetryDelayMs = 250
+const maxRetryDelayMs = 30_000
 
-// Internal message envelope sent as metadata
-// The actual data is sent as the main payload to support binary data
-type RoomMessageEnvelope = {
-  _event: string
-  _from?: string
-  _userMeta?: unknown // User-provided metadata (nested to avoid conflicts)
-  _broadcast?: true
-  _targets?: string[]
-}
+type Unsubscribe = () => void
 
-// Room management interface (host only)
-export type HostRoom = {
-  id: string
-  peers: Map<string, Peer>
-  on(event: string, handler: (data: unknown, fromId: string) => void): void
-  broadcast(event: string, data: unknown, metadata?: unknown): Promise<void>
-  sendToPeer(
-    event: string,
-    data: unknown,
-    target: string | string[],
-    metadata?: unknown
-  ): Promise<void>
-  ping(peerId: string): Promise<number>
-  onPeerJoin(
+export type RoomStatus = 'connected' | 'reconnecting' | 'closed'
+
+export type DeepReadonly<Value> = Value extends (...args: never) => unknown
+  ? Value
+  : Value extends object
+    ? {readonly [Key in keyof Value]: DeepReadonly<Value[Key]>}
+    : Value
+
+/** A room as its players see it. */
+export type Room<
+  View = unknown,
+  Messages = Record<string, unknown>,
+  Events = Record<string, unknown>
+> = {
+  /** What others need to join. */
+  readonly id: string
+  readonly playerId: string
+  readonly isHost: boolean
+  readonly status: RoomStatus
+  /** Round trip to the host in milliseconds, or 0 if not measured yet. */
+  readonly ping: number
+  /** Replaced on every change, except for the parts that stay the same. */
+  readonly state: DeepReadonly<View>
+  onChange: (
     handler: (
-      peer: Peer & { isHost: boolean; close: (reason?: string) => void }
-    ) => void
-  ): void
-  onPeerLeave(handler: (peerId: string) => void): void
-  close(): Promise<void>
+      state: DeepReadonly<View>,
+      previous: DeepReadonly<View>
+    ) => unknown
+  ) => Unsubscribe
+  /** Sends up to 1 MiB to the host. Lost if not connected. */
+  send: <Type extends keyof Messages & string>(
+    ...args: MessageArgs<Messages, Type>
+  ) => void
+  /** Handles a message from the host. */
+  on: <Type extends keyof Events & string>(
+    type: Type,
+    handler: (data: Events[Type]) => unknown
+  ) => Unsubscribe
+  onStatusChange: (
+    handler: (status: RoomStatus, error?: RoomError) => unknown
+  ) => Unsubscribe
+  /** Gives up our place. If we are the host, this closes the room. */
+  leave: () => void
 }
 
-// Client interface (everyone uses)
-export type Client = {
+/** The type of the rooms of a definition, as `RoomOf<typeof game>`. */
+export type RoomOf<Definition> =
+  Definition extends RoomDefinition<
+    infer _State,
+    infer View,
+    infer Messages,
+    infer Events,
+    infer _JoinData
+  >
+    ? Room<View, Messages, Events>
+    : never
+
+export type EnterOptions = {
   id: string
-  send(event: string, data: unknown, metadata?: unknown): Promise<void>
-  on(event: string, handler: (data: unknown, fromId: string) => void): void
-  ping(): Promise<number>
-  onClose(handler: (reason: string) => void): void
-  onError(handler: (error: Error) => void): void
-  leave(): void
+  isHost: boolean
+  /** Secret: proves who we are when we come back. */
+  token: string
+  data?: unknown
+  /** How long to keep trying to get in. Default: a single attempt. */
+  retryMs?: number
+  openLink: () => Promise<Link>
+  /** Each time the host lets us in. */
+  onWelcome?: () => void
+  /** Runs before the status handlers, which may want to come back at once. */
+  onEnd: (error?: RoomError) => void
 }
 
-// Factory function options
-export type RoomOptions = {
-  metadata?: unknown
-} & PeerOptions
-
-// Helper to build the HostRoom object
-function buildHostRoom(
-  peer: DataPeer,
-  connections: Map<string, Connection>,
-  eventHandlers: Map<string, ((data: unknown, from: string) => void) | null>,
-  peers: Map<string, Peer>,
-  onHostClientSend: (event: string, data: unknown, metadata?: unknown) => void
-): HostRoom {
-  // Single handlers for lifecycle events
-  let peerJoinHandler:
-    | ((
-        peer: Peer & { isHost: boolean; close: (reason?: string) => void }
-      ) => void)
-    | null = null
-  let peerJoinHandlerSetOnce = false // Track if handler was set for first-time host callback
-  let peerLeaveHandler: ((peerId: string) => void) | null = null
-
-  // Ping tracking
-  type PendingPing = {
-    resolve: (latency: number) => void
-    reject: (error: Error) => void
-    timeout: ReturnType<typeof setTimeout>
-    startTime: number
-  }
-  const pendingPings = new Map<string, PendingPing>()
-
-  function generatePingId(): string {
-    return `ping-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`
-  }
-
-  // Listen for incoming connections
-  peer.on('connection', (conn: Connection) => {
-    connections.set(conn.peer, conn)
-
-    // Add peer to peers map
-    const newPeer: Peer = {
-      id: conn.peer,
-      metadata: conn.metadata,
-    }
-    peers.set(conn.peer, newPeer)
-
-    // Setup message handler for this connection
-    conn.on('data', (data: unknown, metadata?: unknown) => {
-      const envelope = metadata as RoomMessageEnvelope | undefined
-      if (envelope?._event) {
-        // Handle pong responses
-        if (envelope._event === '_pong') {
-          const { pingId } = data as { pingId: string }
-          const pending = pendingPings.get(pingId)
-          if (pending) {
-            clearTimeout(pending.timeout)
-            const latency = Date.now() - pending.startTime
-            pending.resolve(latency)
-            pendingPings.delete(pingId)
-          }
-          return
-        }
-
-        // Handle ping requests (respond with pong)
-        if (envelope._event === '_ping') {
-          const { pingId } = data as { pingId: string }
-          const pongEnvelope: RoomMessageEnvelope = {
-            _event: '_pong',
-            _from: peer.id,
-          }
-          conn.send({ pingId }, pongEnvelope).catch(() => {
-            // Ignore send errors
-          })
-          return
-        }
-
-        const handler = eventHandlers.get(envelope._event)
-        if (handler) {
-          handler(data, conn.peer)
-        }
-      }
-    })
-
-    // Setup close handler
-    conn.on('close', () => {
-      connections.delete(conn.peer)
-      peers.delete(conn.peer)
-
-      // Trigger leave handler
-      if (peerLeaveHandler) {
-        peerLeaveHandler(conn.peer)
-      }
-    })
-
-    // Trigger join handler
-    if (peerJoinHandler) {
-      peerJoinHandler({
-        ...newPeer,
-        isHost: false,
-        close: (_reason?: string) => {
-          conn.close()
-        },
-      })
-    }
-  })
+const createListeners = <Args extends unknown[]>(): {
+  add: (handler: (...args: Args) => unknown) => Unsubscribe
+  call: (...args: Args) => void
+} => {
+  const handlers = new Set<(...args: Args) => Promise<void>>()
 
   return {
-    id: peer.id,
-    peers,
-    on(event: string, handler: (data: unknown, fromId: string) => void): void {
-      eventHandlers.set(event, handler)
-    },
-    async broadcast(
-      event: string,
-      data: unknown,
-      metadata?: unknown
-    ): Promise<void> {
-      const envelope: RoomMessageEnvelope = {
-        _event: event,
-        _from: peer.id,
-        _userMeta: metadata,
+    add: handler => {
+      // Async so that a throwing handler doesn't get in the way of the others.
+      const run = async (...args: Args): Promise<void> => {
+        await handler(...args)
       }
-
-      // Send to all connected clients (data as payload, envelope as metadata)
-      const sends = Array.from(connections.values()).map(conn =>
-        conn.send(data, envelope)
-      )
-      await Promise.all(sends)
-
-      // Also trigger host's own client.on() handler if registered
-      onHostClientSend(event, data, metadata)
-    },
-    async sendToPeer(
-      event: string,
-      data: unknown,
-      target: string | string[],
-      metadata?: unknown
-    ): Promise<void> {
-      const envelope: RoomMessageEnvelope = {
-        _event: event,
-        _from: peer.id,
-        _userMeta: metadata,
-      }
-
-      const targets = Array.isArray(target) ? target : [target]
-      const sends = targets
-        .map(peerId => connections.get(peerId))
-        .filter((conn): conn is Connection => conn !== undefined)
-        .map(conn => conn.send(data, envelope))
-
-      await Promise.all(sends)
-    },
-    async ping(peerId: string): Promise<number> {
-      const conn = connections.get(peerId)
-      if (!conn) {
-        throw new Error(`Peer ${peerId} not connected`)
-      }
-
-      const pingId = generatePingId()
-      const envelope: RoomMessageEnvelope = {
-        _event: '_ping',
-        _from: peer.id,
-      }
-
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          pendingPings.delete(pingId)
-          reject(new Error('Ping timeout'))
-        }, 5000)
-
-        pendingPings.set(pingId, {
-          resolve,
-          reject,
-          timeout,
-          startTime: Date.now(),
-        })
-
-        conn.send({ pingId }, envelope).catch(error => {
-          clearTimeout(timeout)
-          pendingPings.delete(pingId)
-          reject(error)
-        })
-      })
-    },
-    onPeerJoin(
-      handler: (
-        peer: Peer & { isHost: boolean; close: (reason?: string) => void }
-      ) => void
-    ): void {
-      peerJoinHandler = handler
-
-      // Immediately fire for host only on first registration
-      if (!peerJoinHandlerSetOnce) {
-        peerJoinHandlerSetOnce = true
-        const hostPeer = peers.get(peer.id)!
-        handler({
-          ...hostPeer,
-          isHost: true,
-          close: (_reason?: string) => {
-            throw new Error(
-              'Host cannot close themselves. Use room.close() to close the room.'
-            )
-          },
-        })
+      handlers.add(run)
+      return () => {
+        handlers.delete(run)
       }
     },
-    onPeerLeave(handler: (peerId: string) => void): void {
-      peerLeaveHandler = handler
-    },
-    async close(): Promise<void> {
-      // Send internal close message to all clients first
-      const envelope: RoomMessageEnvelope = {
-        _event: '___',
-        _from: peer.id,
+    call: (...args) => {
+      for (const handler of handlers) {
+        void handler(...args)
       }
-
-      // Send to all connected clients
-      const sends = Array.from(connections.values()).map(conn =>
-        conn.send('room closed', envelope)
-      )
-      await Promise.all(sends)
-
-      // Brief wait to ensure message delivery
-      await new Promise(resolve => setTimeout(resolve, 50))
-
-      // Close all connections
-      for (const conn of connections.values()) {
-        conn.close()
-      }
-      connections.clear()
-      peers.clear()
-
-      // Destroy the peer
-      peer.destroy()
-    },
+    }
   }
 }
 
-// Helper to build the Client object
-function buildClient(
-  peerId: string,
-  isHost: boolean,
-  hostConnection: Connection | null,
-  eventHandlers: Map<string, ((data: unknown, from: string) => void) | null>,
-  onSend: (event: string, data: unknown, metadata?: unknown) => Promise<void>
-): Client {
-  // Single handlers for lifecycle events
-  let closeHandler: ((reason: string) => void) | null = null
-  let errorHandler: ((error: Error) => void) | null = null
+/** The host may be refreshing, or either of us may be offline for a moment. */
+const isRetryable = (error: unknown): boolean =>
+  hasCode(error, 'not-found', 'unreachable')
 
-  // Ping tracking
-  type PendingPing = {
-    resolve: (latency: number) => void
-    reject: (error: Error) => void
-    timeout: ReturnType<typeof setTimeout>
-    startTime: number
+/** Resolves once the host has let us in. */
+export const enterRoom = async ({
+  id,
+  isHost,
+  token,
+  data,
+  retryMs = 0,
+  openLink,
+  onWelcome,
+  onEnd
+}: EnterOptions): Promise<Room> => {
+  type State = Room['state']
+  const changes = createListeners<[state: State, previous: State]>()
+  const statusChanges =
+    createListeners<[status: RoomStatus, error?: RoomError]>()
+  const events = new Map<
+    string,
+    ReturnType<typeof createListeners<[data: unknown]>>
+  >()
+  let status: RoomStatus = 'connected'
+  /** Empty until we are in. After that, only this very place will do. */
+  let playerId = ''
+  let state: JsonValue = null
+  let ping = 0
+  /** Only set while connected. */
+  let link: Link | undefined
+  let stopWaiting = (): void => {}
+
+  const setStatus = (newStatus: RoomStatus, error?: RoomError): void => {
+    status = newStatus
+    statusChanges.call(status, ...(error ? [error] : []))
   }
-  const pendingPings = new Map<string, PendingPing>()
 
-  function generatePingId(): string {
-    return `ping-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`
+  const setState = (patch: Patch | undefined): void => {
+    if (patch !== undefined) {
+      const previous = state
+      state = applyPatch(state, patch)
+      changes.call(state as State, previous as State)
+    }
   }
 
-  // Setup message handler for host connection (if client)
-  if (!isHost && hostConnection) {
-    hostConnection.on('data', (data: unknown, metadata?: unknown) => {
-      const envelope = metadata as RoomMessageEnvelope | undefined
-      if (envelope?._event) {
-        // Handle internal room close event
-        if (envelope._event === '___') {
-          if (closeHandler) {
-            closeHandler('room closed')
-          }
+  const end = (error?: RoomError): void => {
+    link = undefined
+    status = 'closed'
+    stopWaiting()
+    onEnd(error)
+    setStatus(status, error)
+  }
+
+  const connect = async (): Promise<void> => {
+    const newLink = await openLink()
+
+    // We may have left in the meantime.
+    if (status === 'closed') {
+      newLink.close()
+      return
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      let missedPings = 0
+      let isOver = false
+
+      /** Without an error, it was only the connection. */
+      const lose = (error?: RoomError): void => {
+        if (isOver) {
           return
         }
 
-        // Handle pong responses
-        if (envelope._event === '_pong') {
-          const { pingId } = data as { pingId: string }
-          const pending = pendingPings.get(pingId)
-          if (pending) {
-            clearTimeout(pending.timeout)
-            const latency = Date.now() - pending.startTime
-            pending.resolve(latency)
-            pendingPings.delete(pingId)
-          }
+        isOver = true
+        clearInterval(watchdog)
+        newLink.close()
+
+        if (link !== newLink) {
+          // Up to whoever is waiting for this connection.
+          reject(
+            error ??
+              new RoomError('unreachable', 'Lost the connection to the host')
+          )
           return
         }
 
-        // Handle ping requests (respond with pong)
-        if (envelope._event === '_ping') {
-          const { pingId } = data as { pingId: string }
-          const pongEnvelope: RoomMessageEnvelope = {
-            _event: '_pong',
-            _from: peerId,
-          }
-          hostConnection.send({ pingId }, pongEnvelope).catch(() => {
-            // Ignore send errors
-          })
+        link = undefined
+
+        if (error) {
+          end(error)
+        } else {
+          void reconnect()
+        }
+      }
+
+      const watchdog = setInterval(() => {
+        // Counted instead of timed, or waking from sleep would look like a loss.
+        if (++missedPings > maxMissedPings) {
+          lose()
+        }
+      }, pingIntervalMs)
+
+      newLink.onClose(() => lose())
+      newLink.onMessage((message: unknown, type) => {
+        missedPings = 0
+
+        if (isOver) {
           return
         }
 
-        // Handle regular user events
-        const handler = eventHandlers.get(envelope._event)
-        if (handler) {
-          handler(data, envelope._from || hostConnection.peer)
+        if (isBinary(message)) {
+          events.get(type as string)?.call(message)
+          return
         }
-      }
-    })
 
-    // Forward connection lifecycle events to dedicated handlers
-    hostConnection.on('close', () => {
-      if (closeHandler) {
-        closeHandler('connection closed')
-      }
-    })
+        const [kind, first, second] = message as [number, ...JsonValue[]]
 
-    hostConnection.on('error', (error: Error) => {
-      if (errorHandler) {
-        errorHandler(error)
-      }
+        if (status === 'closed') {
+          // We left before the host answered.
+          post(newLink, [kinds.bye])
+          lose()
+        } else if (kind === kinds.hello) {
+          link = newLink
+          playerId = first as string
+          onWelcome?.()
+          resolve()
+          setState(diff(state, second!))
+        } else if (kind === kinds.patch) {
+          post(newLink, [kinds.ack])
+          setState(first as Patch)
+        } else if (kind === kinds.message) {
+          events.get(first as string)?.call(second)
+        } else if (kind === kinds.ping) {
+          ping = first as number
+          post(newLink, [kinds.ping])
+        } else if (kind === kinds.bye) {
+          lose(new RoomError(first as RoomErrorCode, second as string))
+        }
+      })
+
+      post(newLink, [kinds.hello, token, data ?? null, playerId])
     })
   }
 
-  return {
-    id: peerId,
-    async send(
-      event: string,
-      data: unknown,
-      metadata?: unknown
-    ): Promise<void> {
-      if (isHost) {
-        // Internal routing for host
-        await onSend(event, data, metadata)
-      } else {
-        // Network send to host
-        if (!hostConnection) {
-          throw new Error('Not connected to room')
-        }
-        const envelope: RoomMessageEnvelope = {
-          _event: event,
-          _broadcast: true,
-          _userMeta: metadata,
-        }
-        await hostConnection.send(data, envelope)
-      }
-    },
-    on(event: string, handler: (data: unknown, fromId: string) => void): void {
-      eventHandlers.set(event, handler)
-    },
-    async ping(): Promise<number> {
-      if (isHost) {
-        // Host cannot ping itself
-        throw new Error(
-          'Host cannot ping itself. Use room.ping(peerId) instead'
+  /** Rejects with the last error. Resolves early if we leave. */
+  const keepConnecting = async (limitMs: number): Promise<void> => {
+    const startedAt = performance.now()
+    let delay: number
+
+    while (status !== 'closed') {
+      try {
+        await connect()
+        return
+      } catch (cause) {
+        const error = toRoomError(cause)
+        const elapsed = performance.now() - startedAt
+        // In proportion, to not miss the end of the time that we have.
+        delay = Math.min(
+          Math.max(elapsed / 4, minRetryDelayMs),
+          maxRetryDelayMs
         )
+
+        if (
+          (status as RoomStatus) === 'closed' ||
+          !isRetryable(error) ||
+          elapsed + delay > limitMs
+        ) {
+          throw error
+        }
       }
 
-      if (!hostConnection) {
-        throw new Error('Not connected to room')
-      }
-
-      const pingId = generatePingId()
-      const envelope: RoomMessageEnvelope = {
-        _event: '_ping',
-        _from: peerId,
-      }
-
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          pendingPings.delete(pingId)
-          reject(new Error('Ping timeout'))
-        }, 5000)
-
-        pendingPings.set(pingId, {
-          resolve,
-          reject,
-          timeout,
-          startTime: Date.now(),
-        })
-
-        hostConnection!.send({ pingId }, envelope).catch(error => {
-          clearTimeout(timeout)
-          pendingPings.delete(pingId)
-          reject(error)
-        })
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, delay)
+        stopWaiting = () => {
+          clearTimeout(timer)
+          resolve()
+        }
       })
+    }
+  }
+
+  const reconnect = async (): Promise<void> => {
+    setStatus('reconnecting')
+
+    try {
+      await keepConnecting(Infinity)
+
+      if (status === 'reconnecting') {
+        setStatus('connected')
+      }
+    } catch (error) {
+      if (status === 'reconnecting') {
+        end(error as RoomError)
+      }
+    }
+  }
+
+  checkSize(data)
+  await keepConnecting(retryMs)
+
+  return {
+    id,
+    isHost,
+
+    get playerId() {
+      return playerId
     },
-    onClose(handler: (reason: string) => void): void {
-      closeHandler = handler
+
+    get status() {
+      return status
     },
-    onError(handler: (error: Error) => void): void {
-      errorHandler = handler
+
+    get ping() {
+      return ping
     },
-    leave(): void {
-      if (hostConnection) {
-        hostConnection.close()
+
+    get state() {
+      return state as State
+    },
+
+    onChange: changes.add as Room['onChange'],
+    onStatusChange: statusChanges.add,
+
+    send: (type, data) => {
+      checkSize(data)
+
+      if (link) {
+        postMessage(link, type, data)
       }
     },
-  }
-}
 
-// Create a new room with the caller as host
-export async function createRoom(
-  roomId: string,
-  options?: RoomOptions
-): Promise<{ room: HostRoom; client: Client }> {
-  // Create TinyPeer with roomId as the peer ID
-  const peer = await createDataPeer({ ...options, id: roomId })
+    on: (type, handler) => {
+      const listeners = events.get(type) ?? createListeners<[data: unknown]>()
+      events.set(type, listeners)
+      return listeners.add(handler)
+    },
 
-  // Shared data structures
-  const connections = new Map<string, Connection>()
-  const roomEventHandlers = new Map<
-    string,
-    ((data: unknown, from: string) => void) | null
-  >()
-  const clientEventHandlers = new Map<
-    string,
-    ((data: unknown, from: string) => void) | null
-  >()
-  const peers = new Map<string, Peer>()
-
-  // Add host to their own peers map
-  peers.set(peer.id, {
-    id: peer.id,
-    metadata: options?.metadata,
-  })
-
-  // Callback for when host's client sends a message
-  const onHostClientSend = (
-    event: string,
-    data: unknown,
-    _metadata?: unknown
-  ) => {
-    // Trigger room.on() handlers
-    const handler = roomEventHandlers.get(event)
-    if (handler) {
-      handler(data, peer.id)
-    }
-  }
-
-  // Callback for when room broadcasts (to trigger host's client.on())
-  const onRoomBroadcast = (
-    event: string,
-    data: unknown,
-    _metadata?: unknown
-  ) => {
-    const handler = clientEventHandlers.get(event)
-    if (handler) {
-      handler(data, peer.id)
-    }
-  }
-
-  // Build room and client
-  const room = buildHostRoom(
-    peer,
-    connections,
-    roomEventHandlers,
-    peers,
-    onRoomBroadcast
-  )
-
-  const client = buildClient(
-    peer.id,
-    true,
-    null,
-    clientEventHandlers,
-    async (event, data, metadata) => {
-      onHostClientSend(event, data, metadata)
-    }
-  )
-
-  return { room, client }
-}
-
-// Internal version that returns both client and connection
-export async function joinRoomInternal(
-  roomId: string,
-  options?: RoomOptions & { connectionTimeout?: number }
-): Promise<{ client: Client; connection: Connection }> {
-  // Create TinyPeer with auto-generated ID
-  const peer = await createDataPeer(options)
-
-  try {
-    // Connect to host
-    const connection = await peer.connect(roomId, {
-      metadata: options?.metadata,
-      connectionTimeout: options?.connectionTimeout,
-    })
-
-    // Create event handlers map
-    const eventHandlers = new Map<
-      string,
-      ((data: unknown, from: string) => void) | null
-    >()
-
-    // Build client
-    const client = buildClient(
-      peer.id,
-      false,
-      connection,
-      eventHandlers,
-      async () => {
-        throw new Error('Client should not call onSend directly')
+    leave: () => {
+      if (status === 'closed') {
+        return
       }
-    )
 
-    return { client, connection }
-  } catch (error) {
-    peer.destroy()
-    throw new Error(
-      `Failed to join room: ${error instanceof Error ? error.message : String(error)}`
-    )
-  }
-}
+      const oldLink = link
+      end()
 
-// Join an existing room as a client
-export async function joinRoom(
-  roomId: string,
-  options?: RoomOptions & { connectionTimeout?: number }
-): Promise<Client> {
-  const { client } = await joinRoomInternal(roomId, options)
-  return client
-}
-
-// Attempt to join a room, creates it if it doesn't exist
-export async function joinOrCreateRoom(
-  roomId: string,
-  options?: RoomOptions
-): Promise<{ room?: HostRoom; client: Client }> {
-  // Try to join first with a short timeout
-  try {
-    const client = await joinRoom(roomId, {
-      ...options,
-      connectionTimeout: 1000,
-    })
-    return { client }
-  } catch {
-    // Failed to join - room doesn't exist, create it
-    const result = await createRoom(roomId, options)
-    return result
+      if (oldLink) {
+        post(oldLink, [kinds.bye])
+        oldLink.close()
+      }
+    }
   }
 }

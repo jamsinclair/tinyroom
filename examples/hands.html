@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Rock, paper, scissors</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {"imports": {"tinypeer": "/node_modules/tinypeer/dist/index.js"}}
+    </script>
+    <script type="module" src="hands.js"></script>
+  </head>
+  <body>
+    <h1>Rock, paper, scissors</h1>
+    <p id="invite" hidden>
+      Play with a friend, or against yourself in another window.
+      <button id="copy" class="link">Copy game link</button>
+    </p>
+    <p id="result"></p>
+    <div class="choices">
+      <button value="rock">✊ Rock</button>
+      <button value="paper">✋ Paper</button>
+      <button value="scissors">✌️ Scissors</button>
+    </div>
+    <p id="score"></p>
+    <p id="status">Connecting…</p>
+  </body>
+</html>

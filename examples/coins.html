@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Coins</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {"imports": {"tinypeer": "/node_modules/tinypeer/dist/index.js"}}
+    </script>
+    <script type="module" src="coins.js"></script>
+  </head>
+  <body>
+    <h1>Coins</h1>
+    <p>
+      Move with the arrow keys, or by pointing. Open this page in another window
+      to play together.
+    </p>
+    <canvas width="640" height="400"></canvas>
+    <p id="status">Connecting…</p>
+  </body>
+</html>

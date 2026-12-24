@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  max-width: 640px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  border: 1px solid GrayText;
+  border-radius: 8px;
+  touch-action: none;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+}
+
+.choices {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: LinkText;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+#result {
+  margin: 1.5rem 0 1rem;
+  font-size: 1.5rem;
+}
