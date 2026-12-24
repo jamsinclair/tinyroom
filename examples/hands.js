@@ -96,8 +96,10 @@ for (const button of document.querySelectorAll('.choices button')) {
 }
 
 const copyEl = document.querySelector('#copy')
-copyEl.addEventListener('click', async () => {
+const copyLink = async () => {
   await navigator.clipboard.writeText(location.href)
   copyEl.textContent = 'Copied!'
   setTimeout(() => (copyEl.textContent = 'Copy game link'), 2000)
-})
+}
+
+copyEl.addEventListener('click', () => void copyLink())

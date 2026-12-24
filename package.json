@@ -35,7 +35,7 @@
     "test:e2e": "playwright test",
     "test:unit": "node --test --test-force-exit 'test/unit/*.test.ts'",
     "typecheck": "tsc && tsc -p test",
-    "verify": "pnpm format && pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm size"
+    "verify": "pnpm format && pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm size"
   },
   "dependencies": {
     "tinypeer": "^1.0.0"
