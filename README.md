@@ -1,17 +1,16 @@
-# TinyRoom
+# TinyRoom 🏠
 
 [![npm version](https://img.shields.io/npm/v/tinyroom.svg)](https://www.npmjs.com/package/tinyroom)
 [![license](https://img.shields.io/npm/l/tinyroom.svg)](LICENSE.md)
 
-> [!WARNING]
-> This project is in early development. The API may change before a stable 1.0
-> release. Use with caution in production.
-
 Multiplayer rooms for the browser, without a game server. One player's tab runs
 the room, and everyone else connects to it over WebRTC.
 
-- **Write a server, deploy a web page** - The host has the final say, as a real
-  server would
+Suits real-time multiplayer games or apps that benefit from a Host-authoritative
+architecture.
+
+- **Host-authoritative** - The host has the final say, as a real hosted server
+  would
 - **State that syncs itself** - Change a plain object, and everyone gets the
   difference
 - **Survives bad connections** - Players keep their place when they lose
@@ -28,7 +27,9 @@ npm install tinyroom
 
 ## Quick start
 
-Define your room once, and use it on every side:
+Follow the concept of writing the room logic once, and then connecting to it
+from different clients. The first client will act as the host and everyone else
+will join it.
 
 ```ts
 import {createRoom, defineRoom, joinRoom} from 'tinyroom'
@@ -184,6 +185,13 @@ const cards = defineRoom({
 `room.state` then has the type that `view` returns. The host's own `room` gets a
 view too, but a determined host can always look. It's their computer.
 
+This can also help make state updates smaller and faster, as only the parts of
+the state that each player can see need to be sent to them.
+
+> [!IMPORTANT]
+> The host will always see the full state and can potentially cheat, that is the
+> nature of host-run games.
+
 ### Messages
 
 Players send messages to the host, which handles them in `messages`. The host
@@ -216,8 +224,8 @@ room.on('explosion', ({x, y}) => boom(x, y))
 
 > [!IMPORTANT]
 > Types say what your own code sends, not what a cheater sends. Check the data
-> before you use it, for example with `schema.parse(data)`. If a handler throws,
-> the error is logged and the room carries on.
+> before you use it. If a handler throws, the error is logged and the room
+> carries on.
 
 ### Connections
 
@@ -343,8 +351,11 @@ onJoin(room, player) {
 }
 ```
 
-They still count towards `maxPlayers`. In Node 22 or later, bring your own
-`RTCPeerConnection`, for example from
+They still count towards `maxPlayers`.
+
+### Node.js support and hosted games
+
+In Node 22 or later, bring your own `RTCPeerConnection`, for example from
 [werift](https://github.com/shinyoshiaki/werift-webrtc):
 
 ```ts
@@ -453,14 +464,31 @@ closes on you. It has a `code`:
 - **Trust:** the host decides everything, and can cheat. That's fine among
   friends, but not for prizes.
 - **Size:** the host sends everything to everyone, so their upload speed is the
-  limit. Think of tens of players, not hundreds. Keep the state well below 1 MiB
-  too. That is not checked, but players on slow connections could not join.
+  limit. Think of tens of players, not hundreds.
 - **Fast action:** messages are reliable and in order, so a lost packet delays
   the ones behind it. There is no prediction or lag compensation.
 - **Voice and video:** use
   [TinyPeer](https://github.com/jamsinclair/tinypeer#video-call) alongside.
 - **Versions:** the host's version of your code runs the room. Players with an
-  older page may not match it, so consider a version number in `name`.
+  older page may not match it, so consider a version number.
+
+## TinyRoom or Trystero?
+
+[Trystero](https://github.com/dmotz/trystero) also makes multiplayer rooms over
+WebRTC, without a game server. The difference is who's in charge:
+
+- **TinyRoom** - The host runs the room. Great for games that need a referee,
+  with turns, scores, physics or hidden cards.
+- **Trystero** - Everyone is equal, and the room can outlive whoever started it.
+  Great for distributed apps and games, such as collaborative whiteboards, watch
+  parties, and voice or video chat.
+
+You can build a host-run game on Trystero too, with `roles()` and actions. You
+would then write the game loop, the checks and the per-player views yourself.
+
+TinyRoom at ~8 KB gzipped. Trystero does more, and starts at
+[around 42 KB](https://github.com/dmotz/trystero/blob/main/docs/signaling.md#bundle-sizes)
+with Brotli.
 
 ## Development
 

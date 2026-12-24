@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       tinypeer:
-        specifier: link:../tinypeer
-        version: link:../tinypeer
+        specifier: ^1.0.0
+        version: 1.0.0
     devDependencies:
       '@playwright/test':
         specifier: 1.66.1
@@ -1288,6 +1288,10 @@ packages:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
+  tinypeer@1.0.0:
+    resolution: {integrity: sha512-fi6yhjx5lE4Ojh7Of5QwzouKdYeeukXAYBxMEEHZjXAGx5c2GCNJ6H+0/Ncvhecjzi0BcoP3b0oMehVIw8imEg==}
+    engines: {node: '>=22'}
+
   tinypool@2.2.0:
     resolution: {integrity: sha512-jBrmx4lYmaC9k/mgPbylxs7kBUxHtD8256up+HjLaDFfXScKJQyil+SWXSvhAtT7XHo+yTVlpB81PGmHP8oLSQ==}
     engines: {node: ^20.0.0 || >=22.0.0}
@@ -2273,6 +2277,8 @@ snapshots:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
+
+  tinypeer@1.0.0: {}
 
   tinypool@2.2.0: {}
 

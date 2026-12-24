@@ -48,3 +48,6 @@ package-lock.json
 .claude
 .crush
 .cursor
+
+# Local planning docs
+.docs/

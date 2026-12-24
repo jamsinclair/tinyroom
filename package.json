@@ -1,6 +1,6 @@
 {
   "name": "tinyroom",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Tiny multiplayer rooms for the browser, where one player's tab is the server",
   "keywords": [
     "client-server",
@@ -38,7 +38,7 @@
     "verify": "pnpm format && pnpm typecheck && pnpm lint && pnpm build && pnpm test && pnpm size"
   },
   "dependencies": {
-    "tinypeer": "link:../tinypeer"
+    "tinypeer": "^1.0.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
