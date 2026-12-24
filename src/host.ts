@@ -59,6 +59,8 @@ type Seat = {
 export type Snapshot = {
   state: unknown
   seats: {id: string; token: string; isHost: boolean; isConnected: boolean}[]
+  /** Secret: lets a returning host take back the room's ID. */
+  peerToken?: string | undefined
 }
 
 export type Host = {

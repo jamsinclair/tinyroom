@@ -11,6 +11,7 @@ import {RTCPeerConnection} from 'werift'
 import {
   startFileServer,
   startPeerServer,
+  startProxy,
   type SignalingServer
 } from '../servers.ts'
 import type {RoomOf} from '../../src/index.ts'
@@ -557,5 +558,73 @@ test('resumes a Node host from its own storage', async ({
     expect(second.state.count).toBe(5)
   } finally {
     second.leave()
+  }
+})
+
+test('a Node host takes back its ID while the server still holds the old socket', async ({
+  contexts,
+  open,
+  signaling
+}) => {
+  const library = (await import(
+    new URL('../../dist/index.js', import.meta.url).href
+  )) as Library
+  const {game} = await import('./game.js')
+  const proxy = await startProxy(signaling.port)
+  const items = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key)
+  }
+  const options = {rtcConfig: {iceServers: []}, rtcPolyfill: RTCPeerConnection}
+
+  try {
+    const first = await library.createRoom(game, {
+      ...options,
+      server: proxy.url,
+      id: 'room',
+      data: 'Node',
+      storage
+    })
+    const client = await open(await contexts.chromium())
+    await client.enter('joinRoom', 'room', 'Bob')
+    await client.run(({room}) => room.send('add', 5))
+    // Bob leaves, as the room holds only two players, and his place would block Cat.
+    await client.run(({room}) => room.leave())
+    await expect
+      .poll(() =>
+        [...items.values()].some(item => {
+          const {snapshot} = JSON.parse(item)
+          return snapshot?.state.count === 5 && snapshot.seats.length === 1
+        })
+      )
+      .toBe(true)
+
+    // The host's network drops, but the server still holds its socket. Leaving
+    // stops the first host from retrying, and removes the storage, so keep a copy.
+    proxy.cutClients()
+    const kept = new Map(items)
+    first.leave()
+    kept.forEach((value, key) => items.set(key, value))
+
+    const second = await library.joinRoom(game, 'room', {
+      ...options,
+      server: signaling.url,
+      data: 'Node',
+      storage
+    })
+
+    try {
+      expect(second.isHost).toBe(true)
+      expect(second.state.count).toBe(5)
+      const newcomer = await open(await contexts.chromium())
+      expect(await newcomer.enter('joinRoom', 'room', 'Cat')).toBeUndefined()
+      await expect.poll(() => getPlayers(newcomer)).toBe('Cat Node')
+    } finally {
+      second.leave()
+    }
+  } finally {
+    await proxy.close()
   }
 })

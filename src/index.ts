@@ -1,6 +1,6 @@
-import {createPeer, type Peer, type PeerOptions} from 'tinypeer'
+import {createPeer, type PeerOptions} from 'tinypeer'
 import type {RoomDefinition} from './definition.ts'
-import {hasCode, toRoomError} from './error.ts'
+import {toRoomError} from './error.ts'
 import {startHost, type AnyDefinition, type Host} from './host.ts'
 import {createLocalLinks} from './link.ts'
 import {enterRoom, type Room} from './room.ts'
@@ -22,11 +22,12 @@ export type {DeepReadonly, Room, RoomOf, RoomStatus} from './room.ts'
 export type {RoomStorage} from './session.ts'
 
 const attemptTimeoutMs = 15_000
-const takenRetryDelayMs = 500
-const maxTakenRetries = 10
 
-/** TinyPeer's options, except for `id`, and where to remember the room. */
-export type ConnectionOptions = Omit<PeerOptions, 'id'> & {
+/**
+ * TinyPeer's options, except for `id` and `token`, and where to remember the
+ * room.
+ */
+export type ConnectionOptions = Omit<PeerOptions, 'id' | 'token'> & {
   /**
    * What joinRoom() needs to return to a room is kept here. Default:
    * sessionStorage, or nothing outside of web pages. Use null to keep nothing.
@@ -55,30 +56,6 @@ type OptionsArgs<JoinData, Options> = undefined extends JoinData
   ? [options?: Options]
   : [options: Options]
 
-const wait = (ms: number): Promise<void> =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms)
-  })
-
-/** After a refresh, the server may need a moment to notice that we left. */
-const createHostPeer = async (
-  options: PeerOptions,
-  retries: number
-): Promise<Peer> => {
-  try {
-    return await createPeer(options)
-  } catch (cause) {
-    const error = toRoomError(cause)
-
-    if (retries && hasCode(error, 'taken')) {
-      await wait(takenRetryDelayMs)
-      return createHostPeer(options, retries - 1)
-    }
-
-    throw error
-  }
-}
-
 type Entry = {
   name: string
   id: string
@@ -95,15 +72,20 @@ const hostRoom = async (
 ): Promise<Room> => {
   const {name, id, peerOptions, data, saved} = entry
   let host: Host | undefined
+  let peerToken: string | undefined
 
   return enterWithSession(
     entry,
-    () => host?.getSnapshot(),
+    () => host && {...host.getSnapshot(), peerToken},
     async options => {
-      const peer = await createHostPeer(
-        {...peerOptions, id: getAddress(name, id)},
-        saved ? maxTakenRetries : 0
-      )
+      const peer = await createPeer({
+        ...peerOptions,
+        id: getAddress(name, id),
+        token: saved?.snapshot?.peerToken
+      }).catch(cause => {
+        throw toRoomError(cause)
+      })
+      peerToken = peer.token
 
       const close = (): void => {
         host?.close()

@@ -38,7 +38,7 @@
     "verify": "pnpm format && pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm size"
   },
   "dependencies": {
-    "tinypeer": "^1.0.0"
+    "tinypeer": "^1.1.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
