@@ -1,6 +1,11 @@
 import {readFile} from 'node:fs/promises'
 import {createServer, type Server} from 'node:http'
-import type {AddressInfo} from 'node:net'
+import {
+  connect,
+  createServer as createTcpServer,
+  type AddressInfo,
+  type Socket
+} from 'node:net'
 import {extname} from 'node:path'
 import {PeerServer} from 'peer'
 
@@ -68,6 +73,37 @@ export const startPeerServer = async (
     close: () => {
       sockets.forEach(socket => socket.destroy())
       return close()
+    }
+  }
+}
+
+/** Can cut clients off without the server noticing, as a lost network does. */
+export const startProxy = async (
+  port: number
+): Promise<TestServer & {cutClients: () => void}> => {
+  const clients = new Set<Socket>()
+  const servers = new Set<Socket>()
+  const proxy = createTcpServer({allowHalfOpen: true}, client => {
+    const server = connect({port, host: '127.0.0.1', allowHalfOpen: true})
+    clients.add(client)
+    servers.add(server)
+    client.on('error', () => {})
+    server.on('error', () => {})
+    client.on('data', data => server.write(data))
+    server.on('data', data => client.destroyed || client.write(data))
+  })
+  await new Promise<void>(resolve => {
+    proxy.listen(0, '127.0.0.1', resolve)
+  })
+
+  return {
+    url: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+    cutClients: () => clients.forEach(client => client.destroy()),
+    close: () => {
+      ;[...clients, ...servers].forEach(socket => socket.destroy())
+      return new Promise(resolve => {
+        proxy.close(() => resolve())
+      })
     }
   }
 }

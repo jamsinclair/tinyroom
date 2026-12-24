@@ -117,7 +117,8 @@ anywhere else that survives a refresh.
 
 The host may be refreshing too, so returning players keep trying for up to 10
 seconds. After that `joinRoom()` rejects, but your place is not forgotten, so
-calling it again may work. Hosts may get `taken` if the ID is still in use.
+calling it again may work. Hosts get their ID back too, unless someone else has
+taken it.
 
 If your place was given away, you join as a new player, so always pass the
 `data` that `onJoin` needs. The same goes for those who left, were kicked, or
@@ -136,6 +137,9 @@ Anything with a synchronous `getItem`, `setItem` and `removeItem` works. Keep it
 private: it holds the secret that proves who you are and, for hosts, the whole
 state. With storage that tabs share, such as `localStorage`, a second tab that
 opens the same room may take over the first one's place.
+
+Only open a host's session in one tab at a time. Two would both run the room,
+and compete for its ID.
 
 ### State
 
